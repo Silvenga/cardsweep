@@ -1,0 +1,51 @@
+[package]
+name = "cardsweep"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "MIT"
+description = "Import photos from marked SD cards into Immich"
+repository = "https://github.com/Silvenga/cardsweep"
+readme = "README.md"
+keywords = ["immich", "photos", "import"]
+categories = ["command-line-utilities"]
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+bytesize = "2.7.0"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+comfy-table = "8.0.1"
+futures-lite = "2.7.0"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+udisks2 = "0.4.0"
+
+[lints.clippy]
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+create_dir = "warn"
+else_if_without_else = "warn"
+filetype_is_file = "warn"
+infinite_loop = "warn"
+undocumented_unsafe_blocks = "warn"
+unnecessary_safety_comment = "warn"
+unnecessary_safety_doc = "warn"
+
+# Pedantic
+empty_enum_variants_with_brackets = "warn"
+empty_structs_with_brackets = "warn"
+get_unwrap = "warn"
+iter_over_hash_type = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+redundant_test_prefix = "warn"
+redundant_type_annotations = "warn"
+str_to_string = "warn"
+todo = "warn"
+unneeded_field_pattern = "warn"
+wildcard_dependencies = "warn"
+redundant_feature_names = "warn"
+negative_feature_names = "warn"
+cargo_common_metadata = "warn"
+absolute_paths = "warn"
