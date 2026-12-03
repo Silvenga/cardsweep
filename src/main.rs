@@ -1,14 +1,14 @@
-use anyhow::Result;
-use futures_lite::future::block_on;
 use std::io;
-use tracing::Level;
+use std::process::ExitCode;
+use tracing::{Level, warn};
 use tracing_subscriber::EnvFilter;
 
 mod cli;
 mod media;
 mod verbs;
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> ExitCode {
     let filter = EnvFilter::builder()
         .with_default_directive(Level::INFO.into())
         .from_env_lossy();
@@ -17,5 +17,11 @@ fn main() -> Result<()> {
         .with_writer(io::stderr)
         .init();
 
-    block_on(cli::run())
+    match cli::run().await {
+        Ok(code) => code,
+        Err(error) => {
+            warn!("{error:#}");
+            ExitCode::FAILURE
+        }
+    }
 }

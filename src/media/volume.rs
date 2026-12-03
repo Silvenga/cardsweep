@@ -1,29 +1,26 @@
+use super::marker::Marker;
 use anyhow::{Context, Result};
 use bytesize::ByteSize;
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use tracing::warn;
-use udisks2::Client;
+use tokio::task::spawn_blocking;
 use udisks2::zbus::fdo::ManagedObjects;
 use udisks2::zbus::names::OwnedInterfaceName;
 use udisks2::zbus::{ObjectPath, OwnedVariant};
 
-/// Access to the system's removable media through UDisks2.
-pub struct Media {
-    client: Client,
-}
-
 /// A filesystem on a removable drive.
 pub struct Volume {
+    pub device_number: u64,
     pub device: PathBuf,
     pub mount_points: Vec<PathBuf>,
     pub size_bytes: ByteSize,
 }
 
 impl Volume {
-    fn from_removable_filesystem(
+    /// Decode a filesystem backed by a removable drive in the UDisks2 snapshot.
+    pub fn from_removable_filesystem(
         interfaces: &HashMap<OwnedInterfaceName, HashMap<String, OwnedVariant>>,
         objects: &ManagedObjects,
     ) -> Result<Option<Self>> {
@@ -70,6 +67,10 @@ impl Volume {
         let size = u64::try_from(block.get("Size").context("Missing block size")?)
             .context("Invalid block size")?;
         Ok(Some(Self {
+            device_number: u64::try_from(
+                block.get("DeviceNumber").context("Missing device number")?,
+            )
+            .context("Invalid device number")?,
             device: decode_path(&device),
             mount_points: mounts.iter().map(|mount| decode_path(mount)).collect(),
             size_bytes: ByteSize::b(size),
@@ -80,43 +81,16 @@ impl Volume {
     pub fn display_path(&self) -> &Path {
         self.mount_points.first().unwrap_or(&self.device)
     }
-}
 
-impl Media {
-    /// Connect to UDisks2 on the system bus.
-    pub async fn connect() -> Result<Self> {
-        let client = Client::new().await.context("Cannot connect to UDisks2")?;
-        Ok(Self { client })
-    }
-
-    /// Read one snapshot of the filesystems and their parent drives.
-    pub async fn list_removable(&self) -> Result<Vec<Volume>> {
-        let objects = self
-            .client
-            .object_manager()
-            .get_managed_objects()
-            .await
-            .context("Cannot enumerate devices with UDisks2")?;
-        let mut volumes = Vec::new();
-        #[expect(
-            clippy::iter_over_hash_type,
-            reason = "volumes are sorted by path before returning"
-        )]
-        for (path, interfaces) in &objects {
-            match Volume::from_removable_filesystem(interfaces, &objects) {
-                Ok(Some(volume)) => volumes.push(volume),
-                Ok(None) => (),
-                Err(error) => {
-                    warn!(object = %path, %error, "Skipping unreadable UDisks2 filesystem")
-                }
-            }
-        }
-        volumes.sort_by(|a, b| {
-            a.display_path()
-                .cmp(b.display_path())
-                .then(a.device.cmp(&b.device))
-        });
-        Ok(volumes)
+    /// Return the marker state, or None if the volume is unmounted.
+    pub async fn marked(&self) -> Result<Option<bool>> {
+        let Some(path) = self.mount_points.first().cloned() else {
+            return Ok(None);
+        };
+        let device_number = self.device_number;
+        spawn_blocking(move || Marker::open(&path, device_number)?.exists())
+            .await?
+            .map(Some)
     }
 }
 

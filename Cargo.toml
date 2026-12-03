@@ -16,7 +16,9 @@ anyhow = "1.0.105"
 bytesize = "2.7.0"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 comfy-table = "8.0.1"
-futures-lite = "2.7.0"
+procfs-core = { version = "0.18.0", default-features = false }
+rustix = { version = "1.1.6", features = ["fs"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 udisks2 = "0.4.0"

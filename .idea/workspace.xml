@@ -12,7 +12,14 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="1613285d-b91a-415c-9183-3c2f319a4a55" name="Changes" comment="feat: added ls verb">
-      <change afterPath="$PROJECT_DIR$/AGENTS.md" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.toml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/cli.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/cli.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/main.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/media.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/media.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/verbs/ls.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/ls.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/verbs/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/mod.rs" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -182,5 +189,9 @@
   </component>
   <component name="TypeScriptGeneratedFilesManager">
     <option name="version" value="3" />
+  </component>
+  <component name="VcsManagerConfiguration">
+    <MESSAGE value="feat: added ls verb" />
+    <option name="LAST_COMMIT_MESSAGE" value="feat: added ls verb" />
   </component>
 </project>
