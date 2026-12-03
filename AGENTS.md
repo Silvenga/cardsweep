@@ -8,6 +8,8 @@
 ## Conventions
 
 - Write code for Linux/amd64.
+- Only use Doc comments for metadata that is exposed to an end-user (clap).
+- Avoid adding generic defensive machinery, only protect to support an actual consumer.
 
 ## Verification
 

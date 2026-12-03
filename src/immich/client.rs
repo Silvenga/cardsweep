@@ -1,0 +1,67 @@
+use anyhow::{Context, Result, ensure};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::redirect::Policy;
+use reqwest::{Client, Method, RequestBuilder, Url};
+use serde::de::DeserializeOwned;
+use std::time::Duration;
+
+pub struct Immich {
+    http: Client,
+    base: Url,
+}
+
+impl Immich {
+    pub fn new(base: Url, api_key: &str) -> Result<Self> {
+        let http = Client::builder()
+            .tls_backend_native()
+            .redirect(Policy::none())
+            .default_headers(api_key_headers(api_key)?)
+            .connect_timeout(Duration::from_secs(15))
+            .timeout(Duration::from_secs(600))
+            .build()?;
+        Ok(Self { http, base })
+    }
+
+    pub fn build_request(&self, method: Method, segments: &[&str]) -> RequestBuilder {
+        let mut url = self.base.clone();
+        url.path_segments_mut()
+            .expect("HTTP URL has path segments")
+            .pop_if_empty()
+            .extend(segments);
+        self.http.request(method, url)
+    }
+
+    pub async fn send<T: DeserializeOwned>(request: RequestBuilder) -> Result<T> {
+        let response = request.send().await?.error_for_status()?;
+        ensure!(
+            response.status().is_success(),
+            "unexpected Immich HTTP status {}",
+            response.status()
+        );
+        Ok(response.json().await?)
+    }
+}
+
+fn api_key_headers(key: &str) -> Result<HeaderMap> {
+    let mut headers = HeaderMap::new();
+    let mut value = HeaderValue::from_str(key).context("Invalid API key header")?;
+    value.set_sensitive(true);
+    headers.insert(HeaderName::from_static("x-api-key"), value);
+    Ok(headers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn when_given_an_api_key_then_headers_should_contain_the_key_as_a_sensitive_value() -> Result<()>
+    {
+        let headers = api_key_headers("test-key")?;
+
+        let value = &headers["x-api-key"];
+        assert_eq!(value, "test-key");
+        assert!(value.is_sensitive());
+        Ok(())
+    }
+}

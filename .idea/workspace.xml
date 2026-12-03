@@ -11,20 +11,40 @@
     </cargoProject>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="1613285d-b91a-415c-9183-3c2f319a4a55" name="Changes" comment="feat: added ls verb">
+    <list default="true" id="1613285d-b91a-415c-9183-3c2f319a4a55" name="Changes" comment="feat: added mark/unmark verbs">
+      <change afterPath="$PROJECT_DIR$/.idea/dictionaries/project.xml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/immich/client.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/immich/mod.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/import/importer.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/import/metadata.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/import/mod.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/import/plan.rs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/verbs/import.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/cardsweep.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/cardsweep.iml" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/AGENTS.md" beforeDir="false" afterPath="$PROJECT_DIR$/AGENTS.md" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.toml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/cli.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/cli.rs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/main.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/media.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/media.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/media/marker.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/media/marker.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/media/volume.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/media/volume.rs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/verbs/ls.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/ls.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/verbs/mark.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/mark.rs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/verbs/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/mod.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/verbs/unmark.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/unmark.rs" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
     <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="ChangesViewManager">
+    <option name="groupingKeys">
+      <option value="directory" />
+      <option value="repository" />
+    </option>
   </component>
   <component name="EmbeddingIndexingInfo">
     <option name="cachedIndexableFilesCount" value="16" />
@@ -55,23 +75,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0000000006273557" />
-      <entry key="MS500" value="1.0165034748150212" />
-      <entry key="S2" value="2.038490052289431" />
-      <entry key="S5" value="4.121899029033682" />
-      <entry key="S10" value="5.638246574074356" />
-      <entry key="S30" value="7.095416759991589" />
-      <entry key="S60" value="7.944830510854172" />
-      <entry key="M2" value="12.817261080468596" />
-      <entry key="M5" value="31.655205808084272" />
-      <entry key="M10" value="48.057774870613784" />
-      <entry key="M15" value="55.76973106261808" />
-      <entry key="M30" value="64.98438606545191" />
-      <entry key="H1" value="70.2462166366237" />
-      <entry key="H2" value="73.05879287792331" />
-      <entry key="H4" value="74.51295056758276" />
-      <entry key="D1" value="75.74984243723915" />
-      <entry key="W1" value="75.96420606722845" />
+      <entry key="MS100" value="1.0" />
+      <entry key="MS500" value="1.0" />
+      <entry key="S2" value="1.0000459382055347" />
+      <entry key="S5" value="1.040776120302468" />
+      <entry key="S10" value="1.4950172543474962" />
+      <entry key="S30" value="4.405719748336319" />
+      <entry key="S60" value="7.07024995525579" />
+      <entry key="M2" value="10.728363667072841" />
+      <entry key="M5" value="21.684114313133307" />
+      <entry key="M10" value="46.924182240640874" />
+      <entry key="M15" value="75.67959208125872" />
+      <entry key="M30" value="139.0631776567722" />
+      <entry key="H1" value="196.55152918278216" />
+      <entry key="H2" value="236.39242529059774" />
+      <entry key="H4" value="266.0940036385746" />
+      <entry key="D1" value="332.96798764893816" />
+      <entry key="W1" value="358.06331683880506" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -93,23 +113,23 @@
       <entry key="W1" value="0.0" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.9726549480182712" />
-      <entry key="MS500" value="1.0108583164366465" />
-      <entry key="S2" value="2.0351093132687152" />
-      <entry key="S5" value="4.118862497376827" />
-      <entry key="S10" value="5.636105392282521" />
-      <entry key="S30" value="7.0945020026008265" />
-      <entry key="S60" value="7.94430186838199" />
-      <entry key="M2" value="12.816740271321422" />
-      <entry key="M5" value="31.654569805775548" />
-      <entry key="M10" value="48.057263964984415" />
-      <entry key="M15" value="55.76932916331795" />
-      <entry key="M30" value="64.98414822656021" />
-      <entry key="H1" value="70.24608712721617" />
-      <entry key="H2" value="73.05872528511061" />
-      <entry key="H4" value="74.51291603647933" />
-      <entry key="D1" value="75.7498365778122" />
-      <entry key="W1" value="75.9642052275854" />
+      <entry key="MS100" value="0.9659363289248456" />
+      <entry key="MS500" value="0.9930924954370359" />
+      <entry key="S2" value="0.9983144856014239" />
+      <entry key="S5" value="1.0400526544757351" />
+      <entry key="S10" value="1.4944854768242384" />
+      <entry key="S30" value="4.405163449797255" />
+      <entry key="S60" value="7.0697728835393985" />
+      <entry key="M2" value="10.727842771897015" />
+      <entry key="M5" value="21.683375367624752" />
+      <entry key="M10" value="46.92312214620129" />
+      <entry key="M15" value="75.67834221699303" />
+      <entry key="M30" value="139.0619437636205" />
+      <entry key="H1" value="196.55063316559617" />
+      <entry key="H2" value="236.3918811757753" />
+      <entry key="H4" value="266.0937004945287" />
+      <entry key="D1" value="332.96792934792165" />
+      <entry key="W1" value="358.0633081676571" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -129,6 +149,7 @@
     "RunOnceActivity.git.unshallow": "true",
     "RunOnceActivity.rust.reset.selective.auto.import": "true",
     "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
     "git-widget-placeholder": "master",
     "last_opened_file_path": "/home/mark/Projects/git.service.garland.slvn.co/hstream-moe-cli",
     "node.js.selected.package.eslint": "(autodetect)",
@@ -192,6 +213,7 @@
   </component>
   <component name="VcsManagerConfiguration">
     <MESSAGE value="feat: added ls verb" />
-    <option name="LAST_COMMIT_MESSAGE" value="feat: added ls verb" />
+    <MESSAGE value="feat: added mark/unmark verbs" />
+    <option name="LAST_COMMIT_MESSAGE" value="feat: added mark/unmark verbs" />
   </component>
 </project>
