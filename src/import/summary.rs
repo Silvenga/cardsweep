@@ -5,6 +5,7 @@ use std::io::{self, Write};
 pub struct ImportSummary {
     pub discovery_errors: usize,
     pub uploaded: usize,
+    pub planned_copies: usize,
     pub reused: usize,
     pub failed: usize,
     pub created: usize,
@@ -22,7 +23,7 @@ impl ImportSummary {
         bytes: u64,
         total_bytes: u64,
     ) -> String {
-        let completed_files = self.uploaded + self.reused;
+        let completed_files = self.uploaded + self.reused + self.planned_copies;
         let completed_stacks = self.created + self.updated + self.unchanged;
         let file_unit = if files == 1 { "file" } else { "files" };
         let stack_unit = if stacks == 1 { "stack" } else { "stacks" };
@@ -60,6 +61,7 @@ impl ImportSummary {
                 },
             ),
             (self.reused, "already in Immich"),
+            (self.planned_copies, "matching a planned upload"),
             (self.failed, "failed"),
         ];
         let stacks = [

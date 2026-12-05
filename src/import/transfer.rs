@@ -3,11 +3,13 @@ use crate::immich::{CheckResult, GetAssetResponse, Immich, UploadStatus};
 use anyhow::{Context, Result, bail, ensure};
 use chrono::SecondsFormat;
 use indicatif::ProgressBar;
+use std::collections::BTreeSet;
 use std::slice;
 use tracing::{Level, debug, enabled, info};
 
 pub enum Transfer {
-    WouldUpload,
+    WouldUpload(String),
+    PlannedCopy(String),
     Uploaded(GetAssetResponse),
     Reused(GetAssetResponse),
 }
@@ -16,7 +18,7 @@ impl Transfer {
     pub fn log_preview(&self, file: &FilePlan, progress: &ProgressBar) {
         let path = file.source.path.display();
         match self {
-            Self::WouldUpload => progress.suspend(|| {
+            Self::WouldUpload(_) => progress.suspend(|| {
                 info!("Would upload {path}");
                 if file.override_date {
                     debug!(
@@ -28,18 +30,28 @@ impl Transfer {
             Self::Reused(_) if enabled!(Level::DEBUG) => {
                 progress.suspend(|| debug!("Already in Immich: {path}"))
             }
-            Self::Uploaded(_) | Self::Reused(_) => (),
+            Self::PlannedCopy(_) if enabled!(Level::DEBUG) => {
+                progress.suspend(|| debug!("Matches a planned upload: {path}"))
+            }
+            Self::Uploaded(_) | Self::Reused(_) | Self::PlannedCopy(_) => (),
         }
     }
 }
 
 pub struct AssetTransfer<'a> {
-    pub api: &'a Immich,
-    pub dry_run: bool,
+    api: &'a Immich,
+    planned_uploads: Option<BTreeSet<String>>,
 }
 
-impl AssetTransfer<'_> {
-    pub async fn run(&self, file: &FilePlan, progress: &ProgressBar) -> Result<Transfer> {
+impl<'a> AssetTransfer<'a> {
+    pub fn new(api: &'a Immich, dry_run: bool) -> Self {
+        Self {
+            api,
+            planned_uploads: dry_run.then(BTreeSet::new),
+        }
+    }
+
+    pub async fn run(&mut self, file: &FilePlan, progress: &ProgressBar) -> Result<Transfer> {
         let path = file.source.relative.display();
         progress.set_message(format!("Checking {path}"));
         let hash = file.source.checksum().await?;
@@ -51,8 +63,14 @@ impl AssetTransfer<'_> {
             .context("missing upload check result")?;
         let (id, uploaded) = match Self::existing_id(check)? {
             Some(id) => (id.to_owned(), false),
-            None if self.dry_run => return Ok(Transfer::WouldUpload),
             None => {
+                if let Some(planned) = &mut self.planned_uploads {
+                    return Ok(if planned.insert(hash.clone()) {
+                        Transfer::WouldUpload(hash)
+                    } else {
+                        Transfer::PlannedCopy(hash)
+                    });
+                }
                 progress.set_message(format!("Uploading {path}"));
                 let request = file.try_into()?;
                 let upload = self.api.upload_asset(&request).await?;

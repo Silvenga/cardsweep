@@ -46,18 +46,13 @@ impl Importer {
             .collect();
         writeln!(io::stderr(), "{mode}: {}", paths.join(", "))?;
         let captures = self.read_cards(cards, &mut summary).await?;
-        let readable = captures.len();
         let plan = ImportPlan::from_captures(captures);
-        let mirrored = readable - plan.file_count();
-        let mut excluded = Vec::new();
         if summary.failed > 0 {
-            excluded.push(format!("{} with unreadable metadata", summary.failed));
-        }
-        if mirrored > 0 {
-            excluded.push(format!("{mirrored} duplicated on cards"));
-        }
-        if !excluded.is_empty() {
-            writeln!(io::stderr(), "Excluded: {}", excluded.join(", "))?;
+            writeln!(
+                io::stderr(),
+                "Excluded: {} with unreadable metadata",
+                summary.failed
+            )?;
         }
         self.run_plan(&plan, &mut summary).await?;
         Ok(summary)
@@ -71,12 +66,9 @@ impl Importer {
             .flat_map(|group| &group.files)
             .map(|f| f.source.size_bytes)
             .sum();
-        let stacks = plan.stack_count();
+        let mut stacks = plan.stack_count();
 
-        let transfer = AssetTransfer {
-            api: &self.api,
-            dry_run: self.dry_run,
-        };
+        let mut transfer = AssetTransfer::new(&self.api, self.dry_run);
         let reconciler = StackReconciler {
             api: &self.api,
             dry_run: self.dry_run,
@@ -94,7 +86,10 @@ impl Importer {
                             result.log_preview(file, &progress);
                         }
                         match &result {
-                            Transfer::WouldUpload | Transfer::Uploaded(_) => summary.uploaded += 1,
+                            Transfer::WouldUpload(_) | Transfer::Uploaded(_) => {
+                                summary.uploaded += 1
+                            }
+                            Transfer::PlannedCopy(_) => summary.planned_copies += 1,
                             Transfer::Reused(_) => summary.reused += 1,
                         }
                         results.push(result);
@@ -121,17 +116,21 @@ impl Importer {
                 summary.pending += 1;
                 continue;
             }
-            if let Err(error) = reconciler
+            match reconciler
                 .reconcile(group, &results, summary, &progress)
                 .await
             {
-                summary.pending += 1;
-                progress.suspend(|| {
-                    warn!(
-                        "Stack incomplete for {}: {error:#}",
-                        group.files[0].source.path.display()
-                    )
-                });
+                Ok(false) => stacks -= 1,
+                Ok(true) => (),
+                Err(error) => {
+                    summary.pending += 1;
+                    progress.suspend(|| {
+                        warn!(
+                            "Stack incomplete for {}: {error:#}",
+                            group.files[0].source.path.display()
+                        )
+                    });
+                }
             }
             progress.set_prefix(summary.progress_label(total_files, stacks, bytes, total_bytes));
         }
@@ -205,7 +204,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
     use tempfile::tempdir;
-    use wiremock::matchers::{body_json, method, path};
+    use wiremock::matchers::{body_json, body_string_contains, method, path};
     use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
     fn plan(directory: &Path) -> Result<ImportPlan> {
@@ -336,6 +335,122 @@ mod tests {
         assert!(summary.is_complete());
         assert_eq!((summary.uploaded, summary.created), (3, 1));
         assert_eq!(server.received_requests().await.unwrap().len(), 3);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn when_metadata_matches_then_preview_and_import_should_upload_only_distinct_contents()
+    -> Result<()> {
+        for contents in [vec!["raw-A", "raw-A"], vec!["raw-A", "raw-A", "raw-B"]] {
+            let directory = tempdir()?;
+            let server = MockServer::start().await;
+            let date =
+                "2026-12-02T07:36:03-06:00".parse::<chrono::DateTime<chrono::FixedOffset>>()?;
+            let mut captures = Vec::new();
+            let mut ids = Vec::new();
+            for (card, &id) in contents.iter().enumerate() {
+                let mount = directory.path().join(card.to_string());
+                fs::create_dir_all(&mount)?;
+                let input = mount.join("DSC1.ARW");
+                fs::write(&input, id)?;
+                let source = Source {
+                    path: input.clone(),
+                    input,
+                    relative: "DSC1.ARW".into(),
+                    modified: date.to_utc(),
+                    raw: true,
+                    size_bytes: id.len() as u64,
+                };
+                let hash = source.checksum().await?;
+                captures.push(Capture {
+                    source,
+                    date: Some(date),
+                    camera: "Sony".into(),
+                    shutter: Some(451),
+                    sequence: Some(1),
+                });
+                if ids.contains(&id) {
+                    continue;
+                }
+                ids.push(id);
+                let stored = Arc::new(AtomicBool::new(false));
+                let uploaded = Arc::clone(&stored);
+                Mock::given(method("POST"))
+                    .and(path("/assets"))
+                    .and(body_string_contains(id))
+                    .respond_with(move |_: &Request| {
+                        uploaded.store(true, Ordering::SeqCst);
+                        ResponseTemplate::new(201)
+                            .set_body_json(json!({"id":id,"status":"created"}))
+                    })
+                    .expect(1)
+                    .mount(&server)
+                    .await;
+                let checksum = hash.clone();
+                let checks = contents.iter().filter(|&&s| s == id).count();
+                Mock::given(method("POST")).and(path("/assets/bulk-upload-check"))
+                    .and(body_json(json!({"assets":[{"id":hash,"checksum":hash}]})))
+                    .respond_with(move |_: &Request| {
+                        let result = if stored.load(Ordering::SeqCst) { json!({"id":checksum,"action":"reject","reason":"duplicate","assetId":id}) } else { json!({"id":checksum,"action":"accept"}) };
+                        ResponseTemplate::new(200).set_body_json(json!({"results":[result]}))
+                    }).expect((2*checks) as u64).mount(&server).await;
+                Mock::given(method("GET")).and(path(format!("/assets/{id}")))
+                    .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":id,"checksum":hash,"isOffline":false,"isTrashed":false,"fileCreatedAt":date})))
+                    .expect(checks as u64).mount(&server).await;
+            }
+            let stacks = usize::from(ids.len() > 1);
+            if stacks == 1 {
+                let stack = json!({"id":"stack","primaryAssetId":"raw-A","assets":[{"id":"raw-A"},{"id":"raw-B"}]});
+                Mock::given(method("POST"))
+                    .and(path("/stacks"))
+                    .and(body_json(json!({"assetIds":["raw-A","raw-B"]})))
+                    .respond_with(ResponseTemplate::new(201).set_body_json(&stack))
+                    .expect(1)
+                    .mount(&server)
+                    .await;
+                Mock::given(method("GET"))
+                    .and(path("/stacks/stack"))
+                    .respond_with(ResponseTemplate::new(200).set_body_json(stack))
+                    .expect(1)
+                    .mount(&server)
+                    .await;
+            }
+            let plan = ImportPlan::from_captures(captures);
+            let mut preview = ImportSummary {
+                dry_run: true,
+                ..Default::default()
+            };
+            let mut live = ImportSummary::default();
+
+            Importer::new(Immich::new(server.uri().parse()?, "key")?, ExifTool, true)
+                .run_plan(&plan, &mut preview)
+                .await?;
+            let preview_requests = server.received_requests().await.unwrap();
+            Importer::new(Immich::new(server.uri().parse()?, "key")?, ExifTool, false)
+                .run_plan(&plan, &mut live)
+                .await?;
+
+            assert!(
+                preview_requests
+                    .iter()
+                    .all(|request| request.url.path() == "/assets/bulk-upload-check")
+            );
+            assert_eq!(preview_requests.len(), contents.len());
+            assert!(preview.is_complete() && live.is_complete());
+            assert_eq!(
+                (
+                    preview.uploaded,
+                    preview.planned_copies,
+                    preview.reused,
+                    preview.created
+                ),
+                (ids.len(), 1, 0, stacks)
+            );
+            assert_eq!(
+                (live.uploaded, live.reused, live.created),
+                (ids.len(), 1, stacks)
+            );
+        }
         Ok(())
     }
 }

@@ -48,10 +48,6 @@ impl ImportPlan {
         let mut groups = Vec::new();
         for ((_, camera, shutter, date), mut files) in frames {
             files.sort_by_key(|f| (f.source.raw, f.source.path.clone()));
-            if shutter.is_some() && date.is_some() {
-                // Mirrored cards can contain two paths for the same exposure and format.
-                files.dedup_by_key(|file| file.source.raw);
-            }
             let sequence = files[0].sequence;
             let consistent = date.is_some() && files.iter().all(|f| f.sequence == sequence);
             let start = sequence
@@ -105,20 +101,24 @@ impl Group {
         }
         let mut previous = None;
         let mut files = Vec::new();
-        for capture in frames.into_iter().flatten() {
-            let original = capture
-                .date
-                .unwrap_or_else(|| capture.source.modified.fixed_offset());
-            let created = match previous {
-                None => original,
-                Some(last) => original.max(last) + TimeDelta::milliseconds(1),
-            };
-            files.push(FilePlan {
-                source: capture.source,
-                created,
-                override_date: previous.is_some(),
-            });
-            previous = Some(created);
+        for frame in frames {
+            let (raws, jpegs): (Vec<_>, Vec<_>) = frame.into_iter().partition(|c| c.source.raw);
+            for slot in [jpegs, raws] {
+                let Some(first) = slot.first() else { continue };
+                let original = first
+                    .date
+                    .unwrap_or_else(|| first.source.modified.fixed_offset());
+                let created = match previous {
+                    None => original,
+                    Some(last) => original.max(last) + TimeDelta::milliseconds(1),
+                };
+                files.extend(slot.into_iter().map(|capture| FilePlan {
+                    source: capture.source,
+                    created,
+                    override_date: previous.is_some(),
+                }));
+                previous = Some(created);
+            }
         }
         Self { files }
     }
@@ -191,11 +191,12 @@ mod tests {
     }
 
     #[test]
-    fn when_one_exposure_spans_two_cards_then_the_plan_should_pair_both_originals() {
+    fn when_a_burst_contains_mirrored_paths_then_the_plan_should_preserve_paths_and_slot_times() {
         let captures = vec![
             capture("/card-a/DSC1.ARW", 451, 1),
             capture("/card-b/DSC1.JPG", 451, 1),
             capture("/card-b/DSC1.ARW", 451, 1),
+            capture("/card-b/DSC2.JPG", 452, 2),
         ];
 
         let plan = ImportPlan::from_captures(captures);
@@ -210,7 +211,18 @@ mod tests {
             .collect();
         assert_eq!(
             members,
-            [Path::new("/card-b/DSC1.JPG"), Path::new("/card-a/DSC1.ARW")]
+            [
+                Path::new("/card-b/DSC1.JPG"),
+                Path::new("/card-a/DSC1.ARW"),
+                Path::new("/card-b/DSC1.ARW"),
+                Path::new("/card-b/DSC2.JPG")
+            ]
         );
+        let times: Vec<_> = group
+            .files
+            .iter()
+            .map(|f| (f.created.timestamp_subsec_millis(), f.override_date))
+            .collect();
+        assert_eq!(times, [(0, false), (1, true), (1, true), (2, true)]);
     }
 }
