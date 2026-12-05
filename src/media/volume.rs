@@ -5,14 +5,12 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use tokio::task::spawn_blocking;
 use udisks2::zbus::fdo::ManagedObjects;
 use udisks2::zbus::names::OwnedInterfaceName;
 use udisks2::zbus::{ObjectPath, OwnedVariant};
 
 /// A filesystem on a removable drive.
 pub struct Volume {
-    pub device_number: u64,
     pub device: PathBuf,
     pub mount_points: Vec<PathBuf>,
     pub size_bytes: ByteSize,
@@ -67,10 +65,6 @@ impl Volume {
         let size = u64::try_from(block.get("Size").context("Missing block size")?)
             .context("Invalid block size")?;
         Ok(Some(Self {
-            device_number: u64::try_from(
-                block.get("DeviceNumber").context("Missing device number")?,
-            )
-            .context("Invalid device number")?,
             device: decode_path(&device),
             mount_points: mounts.iter().map(|mount| decode_path(mount)).collect(),
             size_bytes: ByteSize::b(size),
@@ -84,13 +78,10 @@ impl Volume {
 
     /// Return the marker state, or None if the volume is unmounted.
     pub async fn marked(&self) -> Result<Option<bool>> {
-        let Some(path) = self.mount_points.first().cloned() else {
+        let Some(path) = self.mount_points.first() else {
             return Ok(None);
         };
-        let device_number = self.device_number;
-        spawn_blocking(move || Marker::open(&path, device_number)?.exists())
-            .await?
-            .map(Some)
+        Marker::at(path).exists().await.map(Some)
     }
 }
 

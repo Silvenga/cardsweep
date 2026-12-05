@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::process::Output;
 use tokio::process::Command;
 use tracing::warn;
 
@@ -62,6 +63,7 @@ impl ExifTool {
                 "",
                 "-j",
                 "-n",
+                "-Error",
                 "-Model",
                 "-InternalSerialNumber",
                 "-SerialNumber",
@@ -75,6 +77,10 @@ impl ExifTool {
             .output()
             .await
             .context("failed to run ExifTool")?;
+        Self::decode_batch(&output, files)
+    }
+
+    fn decode_batch(output: &Output, files: Vec<Source>) -> Result<(Vec<Capture>, usize)> {
         let records: Vec<Value> = serde_json::from_slice(&output.stdout).with_context(|| {
             format!(
                 "ExifTool returned invalid metadata: {}",
@@ -146,6 +152,58 @@ impl ExifTool {
                 sequence: tags.sequence_image_number,
             });
         }
+        ensure!(
+            output.status.success() || errors > 0,
+            "ExifTool failed ({}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
         Ok((captures, errors))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::process::ExitStatusExt;
+    use std::process::ExitStatus;
+
+    fn source(name: &str) -> Source {
+        Source {
+            path: name.into(),
+            relative: name.into(),
+            modified: "2026-12-02T13:36:03Z".parse().unwrap(),
+            raw: false,
+            size_bytes: 0,
+        }
+    }
+
+    #[test]
+    fn when_exiftool_fails_without_a_file_error_then_valid_json_should_not_make_the_batch_successful()
+     {
+        let output = Output {
+            status: ExitStatus::from_raw(1 << 8),
+            stdout: br#"[{"SourceFile":"./empty.jpg"}]"#.to_vec(),
+            stderr: b"Error: File is empty".to_vec(),
+        };
+
+        let result = ExifTool::decode_batch(&output, vec![source("empty.jpg")]);
+
+        let error = result.err().expect("expected a batch error");
+        assert!(error.to_string().contains("File is empty"));
+    }
+
+    #[test]
+    fn when_exiftool_identifies_a_bad_file_then_the_batch_should_keep_the_other_captures()
+    -> Result<()> {
+        let output = Output {status:ExitStatus::from_raw(1 << 8), stdout:br#"[{"SourceFile":"./empty.jpg","Error":"File is empty"},{"SourceFile":"./photo.jpg"}]"#.to_vec(), stderr:Vec::new()};
+
+        let (captures, errors) =
+            ExifTool::decode_batch(&output, vec![source("empty.jpg"), source("photo.jpg")])?;
+
+        assert_eq!(errors, 1);
+        assert_eq!(captures.len(), 1);
+        assert_eq!(captures[0].source.relative, Path::new("photo.jpg"));
+        Ok(())
     }
 }

@@ -21,7 +21,7 @@ impl ImportCard {
                 None => volume.mount_points.first(),
             };
             let Some(mount) = mount else { continue };
-            match Marker::exists_at(mount).await {
+            match Marker::at(mount).exists().await {
                 Ok(true) => cards.push(Self {
                     mount: mount.clone(),
                 }),

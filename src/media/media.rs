@@ -2,7 +2,6 @@ use super::Volume;
 use super::marker::Marker;
 use anyhow::{Context, Result, bail};
 use std::path::Path;
-use tokio::task::spawn_blocking;
 use tracing::warn;
 use udisks2::Client;
 
@@ -20,29 +19,22 @@ impl Media {
 
     /// Create the volume marker, returning true if it was created.
     pub async fn mark(&self, path: &Path) -> Result<bool> {
-        self.change_marker(path, Marker::create).await
+        self.marker_at(path).await?.create().await
     }
 
     /// Remove the volume marker, returning true if it was removed.
     pub async fn unmark(&self, path: &Path) -> Result<bool> {
-        self.change_marker(path, Marker::remove).await
+        self.marker_at(path).await?.remove().await
     }
 
-    async fn change_marker(
-        &self,
-        path: &Path,
-        change: fn(&Marker) -> Result<bool>,
-    ) -> Result<bool> {
+    async fn marker_at(&self, path: &Path) -> Result<Marker> {
         let (volumes, _) = self.list_removable().await?;
         for volume in volumes {
             if volume.device == path && volume.mount_points.is_empty() {
                 bail!("card is not mounted");
             }
-            if let Some(mount) = volume.mount_points.into_iter().find(|mount| mount == path) {
-                return spawn_blocking(move || {
-                    change(&Marker::open(&mount, volume.device_number)?)
-                })
-                .await?;
+            if volume.mount_points.iter().any(|mount| mount == path) {
+                return Ok(Marker::at(path));
             }
         }
         bail!("path is not a mounted card shown by cardsweep ls")
