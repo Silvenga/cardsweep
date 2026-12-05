@@ -18,6 +18,11 @@ pub struct Marker {
 }
 
 impl Marker {
+    /// Keep the verified mount open while an import is reading it.
+    pub fn into_directory(self) -> OwnedFd {
+        self.root
+    }
+
     /// Pin the directory and check that it is still the selected filesystem.
     pub fn open(path: &Path, device_number: u64) -> Result<Self> {
         let root = open(
@@ -37,7 +42,7 @@ impl Marker {
         {
             ensure!(
                 stat.stx_attributes.contains(StatxAttributes::MOUNT_ROOT),
-                "path is no longer a mount root"
+                "card is no longer mounted at this path"
             );
         }
         if makedev(stat.stx_dev_major, stat.stx_dev_minor) != device_number {
@@ -52,7 +57,7 @@ impl Marker {
             let metadata = fs::metadata(source).context("cannot verify the mount source")?;
             ensure!(
                 metadata.file_type().is_block_device() && metadata.rdev() == device_number,
-                "mount no longer belongs to the selected volume"
+                "path no longer belongs to the selected card"
             );
         }
         Ok(Self { root })

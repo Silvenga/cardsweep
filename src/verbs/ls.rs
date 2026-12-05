@@ -5,11 +5,11 @@ use comfy_table::{ContentArrangement, Table, presets::NOTHING};
 use std::io::{self, Write};
 use tracing::warn;
 
-/// Options for listing removable filesystems.
+/// Options for ls.
 #[derive(Args)]
 pub struct Options;
 
-/// Write the current removable filesystems to stdout.
+/// List connected cards.
 pub async fn run(_options: Options) -> Result<()> {
     let media = Media::connect().await?;
     let volumes = media.list_removable().await?;
@@ -32,7 +32,7 @@ pub async fn run(_options: Options) -> Result<()> {
             Ok(Some(false)) => "NO",
             Ok(None) => "-",
             Err(error) => {
-                warn!("Cannot check marker at {path}: {error:#}");
+                warn!("Cannot check card at {path}: {error:#}");
                 "-"
             }
         };

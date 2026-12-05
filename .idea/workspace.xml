@@ -11,29 +11,21 @@
     </cargoProject>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="1613285d-b91a-415c-9183-3c2f319a4a55" name="Changes" comment="feat: added mark/unmark verbs">
-      <change afterPath="$PROJECT_DIR$/.idea/dictionaries/project.xml" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/immich/client.rs" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/immich/mod.rs" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/import/importer.rs" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/import/metadata.rs" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/import/mod.rs" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/import/plan.rs" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/verbs/import.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/cardsweep.iml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/cardsweep.iml" afterDir="false" />
+    <list default="true" id="1613285d-b91a-415c-9183-3c2f319a4a55" name="Changes" comment="SAVE">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/AGENTS.md" beforeDir="false" afterPath="$PROJECT_DIR$/AGENTS.md" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.toml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/README.md" beforeDir="false" afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/cli.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/cli.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/immich/methods/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/immich/methods/mod.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/immich/methods/update_asset_date.rs" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/import/importer.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/import/importer.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/import/metadata.rs" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/import/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/import/mod.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/import/plan.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/import/plan.rs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/main.rs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/media/marker.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/media/marker.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/media/volume.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/media/volume.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/media/media.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/media/media.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/verbs/import.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/import.rs" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/verbs/ls.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/ls.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/verbs/mark.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/mark.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/verbs/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/mod.rs" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/verbs/unmark.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/unmark.rs" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -47,7 +39,7 @@
     </option>
   </component>
   <component name="EmbeddingIndexingInfo">
-    <option name="cachedIndexableFilesCount" value="16" />
+    <option name="cachedIndexableFilesCount" value="42" />
     <option name="fileBasedEmbeddingIndicesEnabled" value="true" />
   </component>
   <component name="ExecutionTargetManager" SELECTED_TARGET="RsBuildProfile:dev" />
@@ -62,7 +54,7 @@
 }</component>
   <component name="GithubPullRequestsUISettings">{
   &quot;selectedUrlAndAccountId&quot;: {
-    &quot;url&quot;: &quot;https://github.com/Silvenga/cardsweep&quot;,
+    &quot;url&quot;: &quot;git@github.com:Silvenga/cardsweep.git&quot;,
     &quot;accountId&quot;: &quot;aef6d632-dd08-4624-9e3b-4d8ec8b4ea4f&quot;
   }
 }</component>
@@ -75,23 +67,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.0" />
-      <entry key="MS500" value="1.0" />
-      <entry key="S2" value="1.0000459382055347" />
-      <entry key="S5" value="1.040776120302468" />
-      <entry key="S10" value="1.4950172543474962" />
-      <entry key="S30" value="4.405719748336319" />
-      <entry key="S60" value="7.07024995525579" />
-      <entry key="M2" value="10.728363667072841" />
-      <entry key="M5" value="21.684114313133307" />
-      <entry key="M10" value="46.924182240640874" />
-      <entry key="M15" value="75.67959208125872" />
-      <entry key="M30" value="139.0631776567722" />
-      <entry key="H1" value="196.55152918278216" />
-      <entry key="H2" value="236.39242529059774" />
-      <entry key="H4" value="266.0940036385746" />
-      <entry key="D1" value="332.96798764893816" />
-      <entry key="W1" value="358.06331683880506" />
+      <entry key="MS100" value="1.6110985841512933" />
+      <entry key="MS500" value="2.569169188548423" />
+      <entry key="S2" value="2.9121131354458845" />
+      <entry key="S5" value="3.429112359297862" />
+      <entry key="S10" value="4.172342902088596" />
+      <entry key="S30" value="5.200195562269132" />
+      <entry key="S60" value="5.569831064620626" />
+      <entry key="M2" value="5.776758496373603" />
+      <entry key="M5" value="5.908667780984657" />
+      <entry key="M10" value="5.958026237437772" />
+      <entry key="M15" value="6.084467267044418" />
+      <entry key="M30" value="11.208109425502542" />
+      <entry key="H1" value="44.64201713198853" />
+      <entry key="H2" value="113.01846100201692" />
+      <entry key="H4" value="188.795083067199" />
+      <entry key="D1" value="328.39560007596884" />
+      <entry key="W1" value="373.34093801836303" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -113,23 +105,23 @@
       <entry key="W1" value="0.0" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="0.9659363289248456" />
-      <entry key="MS500" value="0.9930924954370359" />
-      <entry key="S2" value="0.9983144856014239" />
-      <entry key="S5" value="1.0400526544757351" />
-      <entry key="S10" value="1.4944854768242384" />
-      <entry key="S30" value="4.405163449797255" />
-      <entry key="S60" value="7.0697728835393985" />
-      <entry key="M2" value="10.727842771897015" />
-      <entry key="M5" value="21.683375367624752" />
-      <entry key="M10" value="46.92312214620129" />
-      <entry key="M15" value="75.67834221699303" />
-      <entry key="M30" value="139.0619437636205" />
-      <entry key="H1" value="196.55063316559617" />
-      <entry key="H2" value="236.3918811757753" />
-      <entry key="H4" value="266.0937004945287" />
-      <entry key="D1" value="332.96792934792165" />
-      <entry key="W1" value="358.0633081676571" />
+      <entry key="MS100" value="1.4302384636673504" />
+      <entry key="MS500" value="2.507435483930517" />
+      <entry key="S2" value="2.8942147977841746" />
+      <entry key="S5" value="3.4197336370933606" />
+      <entry key="S10" value="4.165978055712184" />
+      <entry key="S30" value="5.197293560133711" />
+      <entry key="S60" value="5.568239223810046" />
+      <entry key="M2" value="5.775923112897516" />
+      <entry key="M5" value="5.908323559066377" />
+      <entry key="M10" value="5.957852104746589" />
+      <entry key="M15" value="6.084347910298262" />
+      <entry key="M30" value="11.20799909832331" />
+      <entry key="H1" value="44.64180237132972" />
+      <entry key="H2" value="113.01819131139267" />
+      <entry key="H4" value="188.79486135245645" />
+      <entry key="D1" value="328.39554087428047" />
+      <entry key="W1" value="373.340928708152" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -142,25 +134,25 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "ModuleVcsDetector.initialDetectionPerformed": "true",
-    "RunOnceActivity.MCP Project settings loaded": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "RunOnceActivity.rust.reset.selective.auto.import": "true",
-    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
-    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
-    "git-widget-placeholder": "master",
-    "last_opened_file_path": "/home/mark/Projects/git.service.garland.slvn.co/hstream-moe-cli",
-    "node.js.selected.package.eslint": "(autodetect)",
-    "node.js.selected.package.tslint": "(autodetect)",
-    "nodejs_package_manager_path": "npm",
-    "org.rust.cargo.project.model.PROJECT_DISCOVERY": "true",
-    "org.rust.cargo.project.model.impl.CargoExternalSystemProjectAware.subscribe.first.balloon": "",
-    "org.rust.first.attach.projects": "true",
-    "settings.editor.selected.configurable": "editor.preferences.import"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.MCP Project settings loaded&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.rust.reset.selective.auto.import&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;master&quot;,
+    &quot;last_opened_file_path&quot;: &quot;/home/mark/Projects/git.service.garland.slvn.co/hstream-moe-cli&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;org.rust.cargo.project.model.PROJECT_DISCOVERY&quot;: &quot;true&quot;,
+    &quot;org.rust.cargo.project.model.impl.CargoExternalSystemProjectAware.subscribe.first.balloon&quot;: &quot;&quot;,
+    &quot;org.rust.first.attach.projects&quot;: &quot;true&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;editor.preferences.import&quot;
   }
-}]]></component>
+}</component>
   <component name="RunManager" selected="Cargo.Run cardsweep">
     <configuration name="Run cardsweep" type="CargoCommandRunConfiguration" factoryName="Cargo Command">
       <option name="buildProfileId" value="dev" />
@@ -214,6 +206,9 @@
   <component name="VcsManagerConfiguration">
     <MESSAGE value="feat: added ls verb" />
     <MESSAGE value="feat: added mark/unmark verbs" />
-    <option name="LAST_COMMIT_MESSAGE" value="feat: added mark/unmark verbs" />
+    <MESSAGE value="chore: added immich client" />
+    <MESSAGE value="chore: updated README" />
+    <MESSAGE value="SAVE" />
+    <option name="LAST_COMMIT_MESSAGE" value="SAVE" />
   </component>
 </project>

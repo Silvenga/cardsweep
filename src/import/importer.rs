@@ -1,0 +1,341 @@
+use super::card::ImportCard;
+use super::exiftool::{Capture, ExifTool};
+use super::plan::ImportPlan;
+use super::stack::StackReconciler;
+use super::summary::ImportSummary;
+use super::transfer::{AssetTransfer, Transfer};
+use crate::immich::Immich;
+use anyhow::Result;
+use indicatif::{DecimalBytes, ProgressBar, ProgressStyle};
+use std::io::{self, Write};
+use tracing::warn;
+
+pub struct Importer {
+    api: Immich,
+    exiftool: ExifTool,
+    dry_run: bool,
+}
+
+impl Importer {
+    pub fn new(api: Immich, exiftool: ExifTool, dry_run: bool) -> Self {
+        Self {
+            api,
+            exiftool,
+            dry_run,
+        }
+    }
+
+    pub async fn run(
+        &self,
+        cards: &[ImportCard],
+        discovery_errors: usize,
+    ) -> Result<ImportSummary> {
+        let mut summary = ImportSummary {
+            dry_run: self.dry_run,
+            discovery_errors,
+            ..ImportSummary::default()
+        };
+        let mode = if self.dry_run {
+            "Importing (Dry-Run)"
+        } else {
+            "Importing"
+        };
+        let paths: Vec<_> = cards
+            .iter()
+            .map(|card| card.mount.display().to_string())
+            .collect();
+        writeln!(io::stderr(), "{mode}: {}", paths.join(", "))?;
+        let captures = self.read_cards(cards, &mut summary).await?;
+        let readable = captures.len();
+        let plan = ImportPlan::from_captures(captures);
+        let mirrored = readable - plan.file_count();
+        let mut excluded = Vec::new();
+        if summary.failed > 0 {
+            excluded.push(format!("{} with unreadable metadata", summary.failed));
+        }
+        if mirrored > 0 {
+            excluded.push(format!("{mirrored} duplicated on cards"));
+        }
+        if !excluded.is_empty() {
+            writeln!(io::stderr(), "Excluded: {}", excluded.join(", "))?;
+        }
+        self.run_plan(&plan, &mut summary).await?;
+        Ok(summary)
+    }
+
+    async fn run_plan(&self, plan: &ImportPlan, summary: &mut ImportSummary) -> Result<()> {
+        let total_files = plan.file_count();
+        let total_bytes = plan
+            .groups
+            .iter()
+            .flat_map(|group| &group.files)
+            .map(|f| f.source.size_bytes)
+            .sum();
+        let stacks = plan.stack_count();
+
+        let transfer = AssetTransfer {
+            api: &self.api,
+            dry_run: self.dry_run,
+        };
+        let reconciler = StackReconciler {
+            api: &self.api,
+            dry_run: self.dry_run,
+        };
+        let progress =
+            ProgressBar::new_spinner().with_style(ProgressStyle::with_template("{prefix}\n{msg}")?);
+        let mut bytes = 0;
+        progress.set_prefix(summary.progress_label(total_files, stacks, bytes, total_bytes));
+        for group in &plan.groups {
+            let mut results = Vec::with_capacity(group.files.len());
+            for file in &group.files {
+                match transfer.run(file, &progress).await {
+                    Ok(result) => {
+                        if self.dry_run {
+                            result.log_preview(file, &progress);
+                        }
+                        match &result {
+                            Transfer::WouldUpload | Transfer::Uploaded(_) => summary.uploaded += 1,
+                            Transfer::Reused(_) => summary.reused += 1,
+                        }
+                        results.push(result);
+                        bytes += file.source.size_bytes;
+                        progress.set_prefix(summary.progress_label(
+                            total_files,
+                            stacks,
+                            bytes,
+                            total_bytes,
+                        ));
+                    }
+                    Err(error) => {
+                        summary.failed += 1;
+                        progress.suspend(|| {
+                            warn!("Failed to import {}: {error:#}", file.source.path.display())
+                        });
+                    }
+                }
+            }
+            if group.files.len() == 1 {
+                continue;
+            }
+            if results.len() != group.files.len() {
+                summary.pending += 1;
+                continue;
+            }
+            if let Err(error) = reconciler
+                .reconcile(group, &results, summary, &progress)
+                .await
+            {
+                summary.pending += 1;
+                progress.suspend(|| {
+                    warn!(
+                        "Stack incomplete for {}: {error:#}",
+                        group.files[0].source.path.display()
+                    )
+                });
+            }
+            progress.set_prefix(summary.progress_label(total_files, stacks, bytes, total_bytes));
+        }
+        progress.finish_and_clear();
+        Ok(())
+    }
+
+    async fn read_cards(
+        &self,
+        cards: &[ImportCard],
+        summary: &mut ImportSummary,
+    ) -> Result<Vec<Capture>> {
+        let mut batches = Vec::new();
+        let mut total = 0;
+        let mut total_bytes = 0u64;
+        for card in cards {
+            let (files, errors) = card.discover().await?;
+            summary.discovery_errors += errors;
+            total += files.len();
+            total_bytes += files.iter().map(|file| file.size_bytes).sum::<u64>();
+            batches.push((card, files));
+        }
+        let unit = if total == 1 { "file" } else { "files" };
+        writeln!(
+            io::stderr(),
+            "Found {total} {unit} ({})",
+            DecimalBytes(total_bytes)
+        )?;
+        let progress = ProgressBar::new(total as u64).with_style(ProgressStyle::with_template(
+            "Reading metadata {pos}/{len}",
+        )?);
+        progress.tick();
+        let mut captures = Vec::new();
+        for (card, files) in batches {
+            let directory = card.directory_path();
+            let mut remaining = files.into_iter();
+            while remaining.len() > 0 {
+                let batch: Vec<_> = remaining.by_ref().take(64).collect();
+                let n = batch.len();
+                match self.exiftool.read_batch(&directory, batch).await {
+                    Ok((items, errors)) => {
+                        captures.extend(items);
+                        summary.failed += errors;
+                    }
+                    Err(error) => {
+                        progress.suspend(|| {
+                            warn!(
+                                "Cannot read metadata on {}: {error:#}",
+                                card.mount.display()
+                            )
+                        });
+                        summary.failed += n;
+                    }
+                }
+                progress.inc(n as u64);
+            }
+        }
+        progress.finish_and_clear();
+        Ok(captures)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::import::plan::{FilePlan, Group};
+    use crate::import::source::Source;
+    use serde_json::{Value, json};
+    use std::fs;
+    use std::path::Path;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use tempfile::tempdir;
+    use wiremock::matchers::{body_json, method, path};
+    use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+    fn plan(directory: &Path) -> Result<ImportPlan> {
+        let file = |name: &str, raw: bool| -> Result<FilePlan> {
+            let path = directory.join(name);
+            fs::write(&path, name)?;
+            Ok(FilePlan {
+                source: Source {
+                    path: path.clone(),
+                    input: path,
+                    relative: name.into(),
+                    modified: "2026-12-02T13:36:03Z".parse()?,
+                    raw,
+                    size_bytes: name.len() as u64,
+                },
+                created: if raw {
+                    "2026-12-02T07:36:03.001-06:00"
+                } else {
+                    "2026-12-02T07:36:03-06:00"
+                }
+                .parse()?,
+                override_date: raw,
+            })
+        };
+        Ok(ImportPlan {
+            groups: vec![
+                Group {
+                    files: vec![file("first.jpg", false)?, file("first.arw", true)?],
+                },
+                Group {
+                    files: vec![file("next.jpg", false)?],
+                },
+            ],
+        })
+    }
+
+    #[tokio::test]
+    async fn when_importing_two_groups_then_the_first_stack_should_be_verified_before_checking_the_next_original()
+    -> Result<()> {
+        let directory = tempdir()?;
+        let plan = plan(directory.path())?;
+        let server = MockServer::start().await;
+        let stacked = Arc::new(AtomicBool::new(false));
+        for file in plan.groups.iter().flat_map(|g| &g.files) {
+            let id = file.source.relative.to_str().unwrap().to_owned();
+            let checksum = file.source.checksum().await?;
+            Mock::given(method("POST")).and(path("/assets/bulk-upload-check"))
+                .and(body_json(json!({"assets":[{"id":checksum,"checksum":checksum}]})))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({"results":[{"id":checksum,"action":"reject","reason":"duplicate","assetId":id}]})))
+                .mount(&server).await;
+            let stacked = Arc::clone(&stacked);
+            Mock::given(method("GET")).and(path(format!("/assets/{id}"))).respond_with(move |_: &Request| {
+                let stack = (id != "next.jpg" && stacked.load(Ordering::SeqCst)).then(|| json!({"id":"pair"}));
+                ResponseTemplate::new(200).set_body_json(json!({"id":id,"checksum":checksum,"isTrashed":false,"isOffline":false,"fileCreatedAt":"2020-01-01T00:00:00Z","stack":stack}))
+            }).mount(&server).await;
+        }
+        let stack = json!({"id":"pair","primaryAssetId":"first.jpg","assets":[{"id":"first.jpg"},{"id":"first.arw"}]});
+        Mock::given(method("GET"))
+            .and(path("/stacks/pair"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&stack))
+            .expect(2)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/stacks"))
+            .and(body_json(json!({"assetIds":["first.jpg","first.arw"]})))
+            .respond_with(move |_: &Request| {
+                stacked.store(true, Ordering::SeqCst);
+                ResponseTemplate::new(201).set_body_json(&stack)
+            })
+            .expect(1)
+            .mount(&server)
+            .await;
+        let importer = Importer::new(Immich::new(server.uri().parse()?, "key")?, ExifTool, false);
+        let mut first = ImportSummary::default();
+        let mut rerun = ImportSummary::default();
+
+        importer.run_plan(&plan, &mut first).await?;
+        let requests = server.received_requests().await.unwrap();
+        importer.run_plan(&plan, &mut rerun).await?;
+
+        let paths: Vec<_> = requests.iter().map(|request| request.url.path()).collect();
+        assert_eq!(
+            paths,
+            [
+                "/assets/bulk-upload-check",
+                "/assets/first.jpg",
+                "/assets/bulk-upload-check",
+                "/assets/first.arw",
+                "/stacks",
+                "/stacks/pair",
+                "/assets/bulk-upload-check",
+                "/assets/next.jpg"
+            ]
+        );
+        assert!(first.is_complete() && rerun.is_complete());
+        assert_eq!((first.reused, first.created), (3, 1));
+        assert_eq!((rerun.reused, rerun.unchanged), (3, 1));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn when_dry_running_new_files_then_import_should_only_check_one_checksum_at_a_time()
+    -> Result<()> {
+        let directory = tempdir()?;
+        let plan = plan(directory.path())?;
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/assets/bulk-upload-check"))
+            .respond_with(|request: &Request| {
+                let body: Value = request.body_json().unwrap();
+                let assets = body["assets"].as_array().unwrap();
+                assert_eq!(assets.len(), 1);
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"results":[{"id":assets[0]["id"],"action":"accept"}]}))
+            })
+            .expect(3)
+            .mount(&server)
+            .await;
+        let importer = Importer::new(Immich::new(server.uri().parse()?, "key")?, ExifTool, true);
+        let mut summary = ImportSummary {
+            dry_run: true,
+            ..ImportSummary::default()
+        };
+
+        importer.run_plan(&plan, &mut summary).await?;
+
+        assert!(summary.is_complete());
+        assert_eq!((summary.uploaded, summary.created), (3, 1));
+        assert_eq!(server.received_requests().await.unwrap().len(), 3);
+        Ok(())
+    }
+}

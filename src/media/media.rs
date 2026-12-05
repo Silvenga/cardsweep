@@ -35,7 +35,7 @@ impl Media {
     ) -> Result<bool> {
         for volume in self.list_removable().await? {
             if volume.device == path && volume.mount_points.is_empty() {
-                bail!("filesystem is not mounted");
+                bail!("card is not mounted");
             }
             if let Some(mount) = volume.mount_points.into_iter().find(|mount| mount == path) {
                 return spawn_blocking(move || {
@@ -44,7 +44,7 @@ impl Media {
                 .await?;
             }
         }
-        bail!("path is not the mount root of a removable filesystem")
+        bail!("path is not a mounted card shown by cardsweep ls")
     }
 
     /// Read one snapshot of the filesystems and their parent drives.

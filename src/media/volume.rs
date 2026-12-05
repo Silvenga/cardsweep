@@ -3,6 +3,7 @@ use anyhow::{Context, Result};
 use bytesize::ByteSize;
 use std::collections::HashMap;
 use std::ffi::OsStr;
+use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use tokio::task::spawn_blocking;
@@ -19,6 +20,16 @@ pub struct Volume {
 }
 
 impl Volume {
+    /// Pin a selected mount only when it has a regular marker file.
+    pub async fn marked_directory(&self, path: PathBuf) -> Result<Option<OwnedFd>> {
+        let device = self.device_number;
+        spawn_blocking(move || {
+            let marker = Marker::open(&path, device)?;
+            Ok(marker.exists()?.then(|| marker.into_directory()))
+        })
+        .await?
+    }
+
     /// Decode a filesystem backed by a removable drive in the UDisks2 snapshot.
     pub fn from_removable_filesystem(
         interfaces: &HashMap<OwnedInterfaceName, HashMap<String, OwnedVariant>>,

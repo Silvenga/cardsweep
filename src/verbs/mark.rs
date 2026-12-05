@@ -5,14 +5,14 @@ use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-/// Options for marking a volume.
+/// Options mark.
 #[derive(Args)]
 pub struct Options {
     /// Mount path shown by cardsweep ls.
     pub path: PathBuf,
 }
 
-/// Mark the volume and report whether its state changed.
+/// Unmark a card for automatic import.
 pub async fn run(options: &Options) -> Result<ExitCode> {
     let changed = Media::connect().await?.mark(&options.path).await?;
     let path = options.path.display();

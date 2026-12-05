@@ -1,4 +1,4 @@
-use crate::verbs::{ls, mark, unmark};
+use crate::verbs::{import, ls, mark, unmark};
 use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser, Subcommand};
 use std::env;
@@ -14,11 +14,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Verb {
-    /// List filesystems on connected removable media.
+    /// Import all marked cards into Immich.
+    Import(import::Options),
+    /// List connected cards.
     Ls(ls::Options),
-    /// Mark a mounted removable filesystem for syncing.
+    /// Mark a card for automatic import.
     Mark(mark::Options),
-    /// Remove the sync marker from a mounted removable filesystem.
+    /// Unmark a card for automatic import.
     Unmark(unmark::Options),
 }
 
@@ -39,6 +41,7 @@ pub async fn run() -> Result<ExitCode> {
         Err(error) => error.exit(),
     };
     match cli.verb {
+        Some(Verb::Import(options)) => return import::run(options).await,
         Some(Verb::Ls(options)) => ls::run(options).await?,
         Some(Verb::Mark(options)) => {
             return mark::run(&options)

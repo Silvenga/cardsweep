@@ -2,7 +2,6 @@ mod bulk_upload_check;
 mod create_stack;
 mod get_asset;
 mod get_stack;
-mod update_asset_date;
 mod update_stack_primary;
 mod upload_asset;
 
