@@ -275,7 +275,7 @@ impl Importer {
 mod tests {
     use super::*;
     use crate::import::plan::{FilePlan, Group};
-    use crate::import::source::Source;
+    use crate::import::source::{FileKind, Source};
     use serde_json::{Value, json};
     use std::fs;
     use std::path::Path;
@@ -294,7 +294,11 @@ mod tests {
                     path,
                     relative: name.into(),
                     modified: "2026-12-02T13:36:03Z".parse()?,
-                    raw,
+                    kind: if raw {
+                        FileKind::SonyRaw
+                    } else {
+                        FileKind::Jpeg
+                    },
                     size_bytes: name.len() as u64,
                 },
                 created: if raw {
@@ -461,7 +465,7 @@ mod tests {
                     path: input,
                     relative: "DSC1.ARW".into(),
                     modified: date.to_utc(),
-                    raw: true,
+                    kind: FileKind::SonyRaw,
                     size_bytes: id.len() as u64,
                 };
                 let hash = source.checksum().await?;

@@ -6,11 +6,18 @@ use std::path::PathBuf;
 use tokio::fs::File;
 use tokio::io::AsyncReadExt;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileKind {
+    Jpeg,
+    SonyRaw,
+    SonyVideo,
+}
+
 pub struct Source {
     pub path: PathBuf,
     pub relative: PathBuf,
     pub modified: DateTime<Utc>,
-    pub raw: bool,
+    pub kind: FileKind,
     pub size_bytes: u64,
 }
 

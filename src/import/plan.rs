@@ -1,5 +1,5 @@
 use super::exiftool::Capture;
-use super::source::Source;
+use super::source::{FileKind, Source};
 use crate::immich::UploadAssetRequest;
 use anyhow::Context;
 use chrono::{DateTime, FixedOffset, TimeDelta};
@@ -31,7 +31,21 @@ pub struct ImportPlan {
 impl ImportPlan {
     pub fn from_captures(captures: Vec<Capture>) -> Self {
         let mut frames = BTreeMap::new();
+        let mut groups = Vec::new();
         for capture in captures {
+            if capture.source.kind == FileKind::SonyVideo {
+                let created = capture
+                    .date
+                    .unwrap_or_else(|| capture.source.modified.fixed_offset());
+                groups.push(Group {
+                    files: vec![FilePlan {
+                        source: capture.source,
+                        created,
+                        override_date: false,
+                    }],
+                });
+                continue;
+            }
             let path = &capture.source.path;
             // Dual-slot cameras may put the JPEG and RAW from one exposure on separate cards.
             let stem = if capture.shutter.is_some() && capture.date.is_some() {
@@ -45,9 +59,8 @@ impl ImportPlan {
                 .push(capture);
         }
         let mut bursts = BTreeMap::new();
-        let mut groups = Vec::new();
         for ((_, camera, shutter, date), mut files) in frames {
-            files.sort_by_key(|f| (f.source.raw, f.source.path.clone()));
+            files.sort_by_key(|f| (f.source.kind == FileKind::SonyRaw, f.source.path.clone()));
             let sequence = files[0].sequence;
             let consistent = date.is_some() && files.iter().all(|f| f.sequence == sequence);
             let start = sequence
@@ -96,13 +109,18 @@ impl ImportPlan {
 
 impl Group {
     fn from_frames(mut frames: Vec<Vec<Capture>>) -> Self {
-        if let Some(cover) = frames.iter().position(|frame| !frame[0].source.raw) {
+        if let Some(cover) = frames
+            .iter()
+            .position(|frame| frame[0].source.kind == FileKind::Jpeg)
+        {
             frames[..=cover].rotate_right(1);
         }
         let mut previous = None;
         let mut files = Vec::new();
         for frame in frames {
-            let (raws, jpegs): (Vec<_>, Vec<_>) = frame.into_iter().partition(|c| c.source.raw);
+            let (raws, jpegs): (Vec<_>, Vec<_>) = frame
+                .into_iter()
+                .partition(|c| c.source.kind == FileKind::SonyRaw);
             for slot in [jpegs, raws] {
                 let Some(first) = slot.first() else { continue };
                 let original = first
@@ -135,7 +153,11 @@ mod tests {
                 path: path.into(),
                 relative: path.into(),
                 modified: date.to_utc(),
-                raw: path.ends_with(".ARW"),
+                kind: if path.ends_with(".ARW") {
+                    FileKind::SonyRaw
+                } else {
+                    FileKind::Jpeg
+                },
                 size_bytes: 1,
             },
             date: Some(date),
@@ -143,6 +165,34 @@ mod tests {
             shutter: Some(shutter),
             sequence: Some(sequence),
         }
+    }
+
+    #[test]
+    fn when_a_video_and_photo_share_capture_metadata_then_the_video_should_remain_standalone() {
+        let mut video = capture("PRIVATE/M4ROOT/CLIP/C0002.MP4", 451, 1);
+        video.source.kind = FileKind::SonyVideo;
+        let plan = ImportPlan::from_captures(vec![video, capture("DCIM/C0002.JPG", 451, 1)]);
+
+        assert_eq!(plan.stack_count(), 0);
+        assert_eq!(plan.file_count(), 2);
+        assert!(
+            plan.groups
+                .iter()
+                .all(|group| group.files.len() == 1 && !group.files[0].override_date)
+        );
+    }
+
+    #[test]
+    fn when_video_capture_time_is_absent_then_the_plan_should_use_the_file_modification_time() {
+        let mut video = capture("PRIVATE/M4ROOT/CLIP/C0002.MP4", 451, 1);
+        video.source.kind = FileKind::SonyVideo;
+        video.date = None;
+        let modified = video.source.modified;
+
+        let plan = ImportPlan::from_captures(vec![video]);
+
+        assert_eq!(plan.groups[0].files[0].created, modified);
+        assert!(!plan.groups[0].files[0].override_date);
     }
 
     #[test]
