@@ -7,8 +7,10 @@ use rustix::fs::{
 };
 use rustix::io::Errno;
 use std::fs;
+use std::io::ErrorKind;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::path::Path;
+use tokio::fs::symlink_metadata;
 
 const NAME: &str = ".cardsweep";
 
@@ -18,9 +20,13 @@ pub struct Marker {
 }
 
 impl Marker {
-    /// Keep the verified mount open while an import is reading it.
-    pub fn into_directory(self) -> OwnedFd {
-        self.root
+    pub async fn exists_at(mount: &Path) -> Result<bool> {
+        match symlink_metadata(mount.join(NAME)).await {
+            Ok(metadata) if metadata.is_file() => Ok(true),
+            Ok(_) => bail!("{NAME} is not a regular file"),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error.into()),
+        }
     }
 
     /// Pin the directory and check that it is still the selected filesystem.

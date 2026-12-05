@@ -1,6 +1,6 @@
 use super::card::ImportCard;
 use super::exiftool::{Capture, ExifTool};
-use super::plan::ImportPlan;
+use super::plan::{Group, ImportPlan};
 use super::stack::StackReconciler;
 use super::summary::ImportSummary;
 use super::transfer::{AssetTransfer, Transfer};
@@ -8,20 +8,44 @@ use crate::immich::Immich;
 use anyhow::Result;
 use indicatif::{DecimalBytes, ProgressBar, ProgressStyle};
 use std::io::{self, Write};
-use tracing::warn;
+use std::pin::pin;
+use tokio::fs::remove_file;
+use tokio::signal::ctrl_c;
+use tracing::{info, warn};
+
+struct ImportProgress {
+    bar: ProgressBar,
+    files: usize,
+    stacks: usize,
+    bytes: u64,
+    total_bytes: u64,
+}
+
+impl ImportProgress {
+    fn refresh(&self, summary: &ImportSummary) {
+        self.bar.set_prefix(summary.progress_label(
+            self.files,
+            self.stacks,
+            self.bytes,
+            self.total_bytes,
+        ));
+    }
+}
 
 pub struct Importer {
     api: Immich,
     exiftool: ExifTool,
     dry_run: bool,
+    delete: bool,
 }
 
 impl Importer {
-    pub fn new(api: Immich, exiftool: ExifTool, dry_run: bool) -> Self {
+    pub fn new(api: Immich, exiftool: ExifTool, dry_run: bool, delete: bool) -> Self {
         Self {
             api,
             exiftool,
             dry_run,
+            delete,
         }
     }
 
@@ -59,83 +83,138 @@ impl Importer {
     }
 
     async fn run_plan(&self, plan: &ImportPlan, summary: &mut ImportSummary) -> Result<()> {
-        let total_files = plan.file_count();
-        let total_bytes = plan
-            .groups
-            .iter()
-            .flat_map(|group| &group.files)
-            .map(|f| f.source.size_bytes)
-            .sum();
-        let mut stacks = plan.stack_count();
-
-        let mut transfer = AssetTransfer::new(&self.api, self.dry_run);
-        let reconciler = StackReconciler {
-            api: &self.api,
-            dry_run: self.dry_run,
+        let cleanup = self.delete && summary.discovery_errors == 0 && summary.failed == 0;
+        if self.delete && !cleanup {
+            warn!("Skipping deletion: card discovery or metadata reading was incomplete");
+        }
+        let mut progress = ImportProgress {
+            bar: ProgressBar::new_spinner()
+                .with_style(ProgressStyle::with_template("{prefix}\n{msg}")?),
+            files: plan.file_count(),
+            stacks: plan.stack_count(),
+            bytes: 0,
+            total_bytes: plan
+                .groups
+                .iter()
+                .flat_map(|group| &group.files)
+                .map(|f| f.source.size_bytes)
+                .sum(),
         };
-        let progress =
-            ProgressBar::new_spinner().with_style(ProgressStyle::with_template("{prefix}\n{msg}")?);
-        let mut bytes = 0;
-        progress.set_prefix(summary.progress_label(total_files, stacks, bytes, total_bytes));
-        for group in &plan.groups {
-            let mut results = Vec::with_capacity(group.files.len());
-            for file in &group.files {
-                match transfer.run(file, &progress).await {
-                    Ok(result) => {
-                        if self.dry_run {
-                            result.log_preview(file, &progress);
-                        }
-                        match &result {
-                            Transfer::WouldUpload(_) | Transfer::Uploaded(_) => {
-                                summary.uploaded += 1
-                            }
-                            Transfer::PlannedCopy(_) => summary.planned_copies += 1,
-                            Transfer::Reused(_) => summary.reused += 1,
-                        }
-                        results.push(result);
-                        bytes += file.source.size_bytes;
-                        progress.set_prefix(summary.progress_label(
-                            total_files,
-                            stacks,
-                            bytes,
-                            total_bytes,
-                        ));
+        let mut transfer = AssetTransfer::new(&self.api, self.dry_run);
+        let mut interrupt = pin!(ctrl_c());
+        let mut groups = plan.groups.iter();
+        progress.refresh(summary);
+        loop {
+            let next_group = async {
+                let group = groups.next()?;
+                let complete = self
+                    .import_group(group, &mut transfer, &mut progress, summary)
+                    .await;
+                Some((group, complete))
+            };
+            let Some((group, complete)) = (tokio::select! {
+                biased;
+                signal = &mut interrupt, if cleanup => {
+                    signal?;
+                    summary.interrupted = true;
+                    break;
+                }
+                result = next_group => result,
+            }) else {
+                break;
+            };
+            if complete && cleanup {
+                // Finish all unlinks in this group before observing Ctrl-C again.
+                self.delete_group(group, &progress.bar, summary).await;
+            }
+        }
+        progress.bar.finish_and_clear();
+        Ok(())
+    }
+
+    async fn import_group(
+        &self,
+        group: &Group,
+        transfer: &mut AssetTransfer<'_>,
+        progress: &mut ImportProgress,
+        summary: &mut ImportSummary,
+    ) -> bool {
+        let mut results = Vec::with_capacity(group.files.len());
+        for file in &group.files {
+            match transfer.run(file, &progress.bar).await {
+                Ok(result) => {
+                    if self.dry_run {
+                        result.log_preview(file, &progress.bar);
                     }
-                    Err(error) => {
-                        summary.failed += 1;
-                        progress.suspend(|| {
-                            warn!("Failed to import {}: {error:#}", file.source.path.display())
-                        });
+                    match &result {
+                        Transfer::WouldUpload(_) | Transfer::Uploaded(_) => summary.uploaded += 1,
+                        Transfer::PlannedCopy(_) => summary.planned_copies += 1,
+                        Transfer::Reused(_) => summary.reused += 1,
                     }
+                    results.push(result);
+                    progress.bytes += file.source.size_bytes;
+                    progress.refresh(summary);
+                }
+                Err(error) => {
+                    summary.failed += 1;
+                    progress.bar.suspend(|| {
+                        warn!("Failed to import {}: {error:#}", file.source.path.display())
+                    });
                 }
             }
-            if group.files.len() == 1 {
-                continue;
-            }
-            if results.len() != group.files.len() {
-                summary.pending += 1;
-                continue;
-            }
+        }
+        if results.len() != group.files.len() {
+            summary.pending += usize::from(group.files.len() > 1);
+            return false;
+        }
+        if group.files.len() > 1 {
+            let reconciler = StackReconciler {
+                api: &self.api,
+                dry_run: self.dry_run,
+            };
             match reconciler
-                .reconcile(group, &results, summary, &progress)
+                .reconcile(group, &results, summary, &progress.bar)
                 .await
             {
-                Ok(false) => stacks -= 1,
+                Ok(false) => progress.stacks -= 1,
                 Ok(true) => (),
                 Err(error) => {
                     summary.pending += 1;
-                    progress.suspend(|| {
+                    progress.bar.suspend(|| {
                         warn!(
                             "Stack incomplete for {}: {error:#}",
                             group.files[0].source.path.display()
                         )
                     });
+                    return false;
                 }
             }
-            progress.set_prefix(summary.progress_label(total_files, stacks, bytes, total_bytes));
+            progress.refresh(summary);
         }
-        progress.finish_and_clear();
-        Ok(())
+        true
+    }
+
+    async fn delete_group(
+        &self,
+        group: &Group,
+        progress: &ProgressBar,
+        summary: &mut ImportSummary,
+    ) {
+        for file in &group.files {
+            let source = &file.source;
+            if self.dry_run {
+                progress.suspend(|| info!("Would delete {}", source.path.display()));
+            } else {
+                progress.set_message(format!("Deleting {}", source.relative.display()));
+                if let Err(error) = remove_file(&source.path).await {
+                    summary.cleanup_errors += 1;
+                    progress.suspend(|| warn!("Cannot delete {}: {error}", source.path.display()));
+                    continue;
+                }
+            }
+            summary.deleted += 1;
+            summary.deleted_bytes += source.size_bytes;
+        }
     }
 
     async fn read_cards(
@@ -165,12 +244,11 @@ impl Importer {
         progress.tick();
         let mut captures = Vec::new();
         for (card, files) in batches {
-            let directory = card.directory_path();
             let mut remaining = files.into_iter();
             while remaining.len() > 0 {
                 let batch: Vec<_> = remaining.by_ref().take(64).collect();
                 let n = batch.len();
-                match self.exiftool.read_batch(&directory, batch).await {
+                match self.exiftool.read_batch(&card.mount, batch).await {
                     Ok((items, errors)) => {
                         captures.extend(items);
                         summary.failed += errors;
@@ -213,8 +291,7 @@ mod tests {
             fs::write(&path, name)?;
             Ok(FilePlan {
                 source: Source {
-                    path: path.clone(),
-                    input: path,
+                    path,
                     relative: name.into(),
                     modified: "2026-12-02T13:36:03Z".parse()?,
                     raw,
@@ -278,12 +355,27 @@ mod tests {
             .expect(1)
             .mount(&server)
             .await;
-        let importer = Importer::new(Immich::new(server.uri().parse()?, "key")?, ExifTool, false);
+        let importer = Importer::new(
+            Immich::new(server.uri().parse()?, "key")?,
+            ExifTool,
+            false,
+            false,
+        );
         let mut first = ImportSummary::default();
         let mut rerun = ImportSummary::default();
 
         importer.run_plan(&plan, &mut first).await?;
+        assert!(
+            plan.groups
+                .iter()
+                .flat_map(|g| &g.files)
+                .all(|f| f.source.path.is_file())
+        );
         let requests = server.received_requests().await.unwrap();
+        let importer = Importer {
+            delete: true,
+            ..importer
+        };
         importer.run_plan(&plan, &mut rerun).await?;
 
         let paths: Vec<_> = requests.iter().map(|request| request.url.path()).collect();
@@ -303,6 +395,13 @@ mod tests {
         assert!(first.is_complete() && rerun.is_complete());
         assert_eq!((first.reused, first.created), (3, 1));
         assert_eq!((rerun.reused, rerun.unchanged), (3, 1));
+        assert_eq!((rerun.deleted, rerun.deleted_bytes), (3, 26));
+        assert!(
+            plan.groups
+                .iter()
+                .flat_map(|g| &g.files)
+                .all(|f| !f.source.path.exists())
+        );
         Ok(())
     }
 
@@ -324,7 +423,12 @@ mod tests {
             .expect(3)
             .mount(&server)
             .await;
-        let importer = Importer::new(Immich::new(server.uri().parse()?, "key")?, ExifTool, true);
+        let importer = Importer::new(
+            Immich::new(server.uri().parse()?, "key")?,
+            ExifTool,
+            true,
+            false,
+        );
         let mut summary = ImportSummary {
             dry_run: true,
             ..ImportSummary::default()
@@ -354,8 +458,7 @@ mod tests {
                 let input = mount.join("DSC1.ARW");
                 fs::write(&input, id)?;
                 let source = Source {
-                    path: input.clone(),
-                    input,
+                    path: input,
                     relative: "DSC1.ARW".into(),
                     modified: date.to_utc(),
                     raw: true,
@@ -422,13 +525,29 @@ mod tests {
             };
             let mut live = ImportSummary::default();
 
-            Importer::new(Immich::new(server.uri().parse()?, "key")?, ExifTool, true)
-                .run_plan(&plan, &mut preview)
-                .await?;
+            Importer::new(
+                Immich::new(server.uri().parse()?, "key")?,
+                ExifTool,
+                true,
+                true,
+            )
+            .run_plan(&plan, &mut preview)
+            .await?;
+            assert!(
+                plan.groups
+                    .iter()
+                    .flat_map(|g| &g.files)
+                    .all(|f| f.source.path.is_file())
+            );
             let preview_requests = server.received_requests().await.unwrap();
-            Importer::new(Immich::new(server.uri().parse()?, "key")?, ExifTool, false)
-                .run_plan(&plan, &mut live)
-                .await?;
+            Importer::new(
+                Immich::new(server.uri().parse()?, "key")?,
+                ExifTool,
+                false,
+                true,
+            )
+            .run_plan(&plan, &mut live)
+            .await?;
 
             assert!(
                 preview_requests
@@ -437,6 +556,14 @@ mod tests {
             );
             assert_eq!(preview_requests.len(), contents.len());
             assert!(preview.is_complete() && live.is_complete());
+            assert_eq!(preview.deleted, contents.len());
+            assert_eq!(live.deleted, contents.len());
+            assert!(
+                plan.groups
+                    .iter()
+                    .flat_map(|g| &g.files)
+                    .all(|f| !f.source.path.exists())
+            );
             assert_eq!(
                 (
                     preview.uploaded,

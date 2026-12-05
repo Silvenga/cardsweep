@@ -33,7 +33,8 @@ impl Media {
         path: &Path,
         change: fn(&Marker) -> Result<bool>,
     ) -> Result<bool> {
-        for volume in self.list_removable().await? {
+        let (volumes, _) = self.list_removable().await?;
+        for volume in volumes {
             if volume.device == path && volume.mount_points.is_empty() {
                 bail!("card is not mounted");
             }
@@ -48,7 +49,7 @@ impl Media {
     }
 
     /// Read one snapshot of the filesystems and their parent drives.
-    pub async fn list_removable(&self) -> Result<Vec<Volume>> {
+    pub async fn list_removable(&self) -> Result<(Vec<Volume>, usize)> {
         let objects = self
             .client
             .object_manager()
@@ -56,6 +57,7 @@ impl Media {
             .await
             .context("Cannot enumerate devices with UDisks2")?;
         let mut volumes = Vec::new();
+        let mut errors = 0;
         #[expect(
             clippy::iter_over_hash_type,
             reason = "volumes are sorted by path before returning"
@@ -65,6 +67,7 @@ impl Media {
                 Ok(Some(volume)) => volumes.push(volume),
                 Ok(None) => (),
                 Err(error) => {
+                    errors += 1;
                     warn!(object = %path, %error, "Skipping unreadable UDisks2 filesystem")
                 }
             }
@@ -74,6 +77,6 @@ impl Media {
                 .cmp(b.display_path())
                 .then(a.device.cmp(&b.device))
         });
-        Ok(volumes)
+        Ok((volumes, errors))
     }
 }

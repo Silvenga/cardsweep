@@ -13,7 +13,7 @@ use std::path::Path;
     file_modified_at: @.source.modified
 )]
 pub struct FilePlan {
-    #[into(source_path, ~.input.clone())]
+    #[into(source_path, ~.path.clone())]
     pub source: Source,
     #[into(file_created_at)]
     pub created: DateTime<FixedOffset>,
@@ -133,7 +133,6 @@ mod tests {
         Capture {
             source: Source {
                 path: path.into(),
-                input: path.into(),
                 relative: path.into(),
                 modified: date.to_utc(),
                 raw: path.ends_with(".ARW"),

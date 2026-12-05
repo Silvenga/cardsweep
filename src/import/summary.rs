@@ -12,6 +12,10 @@ pub struct ImportSummary {
     pub updated: usize,
     pub unchanged: usize,
     pub pending: usize,
+    pub deleted: usize,
+    pub deleted_bytes: u64,
+    pub cleanup_errors: usize,
+    pub interrupted: bool,
     pub dry_run: bool,
 }
 
@@ -40,11 +44,23 @@ impl ImportSummary {
     }
 
     pub fn is_complete(&self) -> bool {
-        self.discovery_errors == 0 && self.failed == 0 && self.pending == 0
+        self.discovery_errors == 0
+            && self.failed == 0
+            && self.pending == 0
+            && self.cleanup_errors == 0
+            && !self.interrupted
     }
 
     pub fn write_to(&self, mut out: impl Write) -> io::Result<()> {
-        if self.is_complete() && self.uploaded == 0 && self.created == 0 && self.updated == 0 {
+        if self.interrupted {
+            writeln!(out, "Import interrupted.")?;
+        }
+        if self.is_complete()
+            && self.uploaded == 0
+            && self.created == 0
+            && self.updated == 0
+            && self.deleted == 0
+        {
             return match self.reused {
                 0 => writeln!(out, "No files to import."),
                 1 => writeln!(out, "1 file already in Immich. No changes needed."),
@@ -88,6 +104,23 @@ impl ImportSummary {
         }
         if self.discovery_errors > 0 {
             writeln!(out, "Discovery errors: {}", self.discovery_errors)?;
+        }
+        if self.deleted > 0 {
+            let label = if self.dry_run {
+                "Would delete"
+            } else {
+                "Deleted"
+            };
+            let unit = if self.deleted == 1 { "file" } else { "files" };
+            writeln!(
+                out,
+                "{label}: {} {unit} ({})",
+                self.deleted,
+                DecimalBytes(self.deleted_bytes)
+            )?;
+        }
+        if self.cleanup_errors > 0 {
+            writeln!(out, "Cleanup errors: {}", self.cleanup_errors)?;
         }
         Ok(())
     }

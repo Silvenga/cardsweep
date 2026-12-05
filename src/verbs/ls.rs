@@ -12,7 +12,7 @@ pub struct Options;
 /// List connected cards.
 pub async fn run(_options: Options) -> Result<()> {
     let media = Media::connect().await?;
-    let volumes = media.list_removable().await?;
+    let (volumes, _) = media.list_removable().await?;
 
     let mut table = Table::new();
     table

@@ -6,5 +6,6 @@ mod marker;
 mod media;
 mod volume;
 
+pub use marker::Marker;
 pub use media::Media;
 pub use volume::Volume;

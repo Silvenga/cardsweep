@@ -14,6 +14,9 @@ pub struct Options {
     /// Preview the import.
     #[arg(long)]
     dry_run: bool,
+    /// Delete files from the card after verifying them in Immich.
+    #[arg(long)]
+    delete: bool,
     /// Filter cards by path.
     #[arg(long)]
     path: Option<PathBuf>,
@@ -42,10 +45,12 @@ pub async fn run(options: Options) -> Result<ExitCode> {
         options.url.context("set --url or IMMICH_INSTANCE_URL")?,
         &key,
     )?;
-    let importer = Importer::new(api, exiftool, options.dry_run);
+    let importer = Importer::new(api, exiftool, options.dry_run, options.delete);
     let summary = importer.run(&cards, discovery_errors).await?;
     summary.write_to(io::stdout().lock())?;
-    Ok(if summary.is_complete() {
+    Ok(if summary.interrupted {
+        ExitCode::from(130)
+    } else if summary.is_complete() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
