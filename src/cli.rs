@@ -18,9 +18,9 @@ pub struct Cli {
 enum Verb {
     /// Import all marked cards into Immich.
     Import(import::Options),
-    /// Save the Immich connection for future imports.
+    /// Persist login details.
     Login(login::Options),
-    /// Remove the saved Immich connection.
+    /// Remove persisted login details.
     Logout,
     /// List connected cards.
     Ls(ls::Options),
