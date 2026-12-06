@@ -85,6 +85,23 @@ mod tests {
     }
 
     #[test]
+    fn when_parsing_import_then_concurrency_should_default_to_sixteen_and_accept_positive_limits() {
+        for (args, expected) in [
+            (vec!["cardsweep", "import"], 16),
+            (vec!["cardsweep", "import", "--concurrency", "1"], 1),
+            (vec!["cardsweep", "import", "--concurrency", "7"], 7),
+        ] {
+            let matches = Cli::command().try_get_matches_from(args).unwrap();
+            let import = matches.subcommand_matches("import").unwrap();
+            assert_eq!(
+                import.get_one::<NonZeroUsize>("concurrency").unwrap().get(),
+                expected
+            );
+        }
+        assert!(Cli::try_parse_from(["cardsweep", "import", "--concurrency", "0"]).is_err());
+    }
+
+    #[test]
     fn when_parsing_import_then_the_buffer_should_default_to_4_kib_and_accept_positive_sizes() {
         for (value, expected) in [
             (None, 4096),

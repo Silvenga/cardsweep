@@ -13,6 +13,9 @@ use std::process::ExitCode;
 #[derive(Args)]
 #[command()]
 pub struct Options {
+    /// Maximum number of file transfers in flight across all cards.
+    #[arg(long, default_value = "16", value_name = "N")]
+    concurrency: NonZeroUsize,
     /// File-read buffer for each upload request (e.g. 128KiB).
     #[arg(long, value_parser = parse_upload_request_buffer, default_value = "4KiB", value_name = "SIZE")]
     upload_request_buffer: NonZeroUsize,
@@ -59,10 +62,17 @@ pub async fn run(options: Options) -> Result<ExitCode> {
     )?;
     api.upload_request_buffer = options.upload_request_buffer;
     tracing::debug!(
+        concurrency = options.concurrency.get(),
         upload_request_buffer_bytes = api.upload_request_buffer.get(),
         "Import configuration"
     );
-    let importer = Importer::new(api, exiftool, options.dry_run, options.delete);
+    let importer = Importer::new(
+        api,
+        exiftool,
+        options.dry_run,
+        options.delete,
+        options.concurrency,
+    );
     let summary = importer.run(&cards, discovery_errors).await?;
     summary.write_to(io::stdout().lock())?;
     Ok(if summary.interrupted {

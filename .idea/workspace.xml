@@ -11,8 +11,15 @@
     </cargoProject>
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="1613285d-b91a-415c-9183-3c2f319a4a55" name="Changes" comment="feat: added import of videos">
+    <list default="true" id="1613285d-b91a-415c-9183-3c2f319a4a55" name="Changes" comment="feat: added verbose and upload buffer flags">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Cargo.lock" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.lock" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Cargo.toml" beforeDir="false" afterPath="$PROJECT_DIR$/Cargo.toml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/cli.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/cli.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/import/importer.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/import/importer.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/import/mod.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/import/mod.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/import/transfer.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/import/transfer.rs" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/verbs/import.rs" beforeDir="false" afterPath="$PROJECT_DIR$/src/verbs/import.rs" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -54,23 +61,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.052558928798732" />
-      <entry key="MS500" value="1.7248466682611305" />
-      <entry key="S2" value="4.079498451595381" />
-      <entry key="S5" value="6.496997160589923" />
-      <entry key="S10" value="7.951432869416563" />
-      <entry key="S30" value="9.235467936776484" />
-      <entry key="S60" value="9.60633912646202" />
-      <entry key="M2" value="9.800283713881889" />
-      <entry key="M5" value="10.060166070843712" />
-      <entry key="M10" value="12.011030348938037" />
-      <entry key="M15" value="15.263244955553104" />
-      <entry key="M30" value="25.527430543279433" />
-      <entry key="H1" value="47.613794268090295" />
-      <entry key="H2" value="102.51353905028219" />
-      <entry key="H4" value="186.38602360897247" />
-      <entry key="D1" value="371.4950122772132" />
-      <entry key="W1" value="433.8931391846478" />
+      <entry key="MS100" value="1.1126495964462981" />
+      <entry key="MS500" value="2.502290667719258" />
+      <entry key="S2" value="5.516582529969205" />
+      <entry key="S5" value="9.142578685833191" />
+      <entry key="S10" value="12.644354518847347" />
+      <entry key="S30" value="16.886392795981934" />
+      <entry key="S60" value="18.339045165643913" />
+      <entry key="M2" value="19.14151925134612" />
+      <entry key="M5" value="19.649617457328777" />
+      <entry key="M10" value="19.823620444953246" />
+      <entry key="M15" value="19.882147816206786" />
+      <entry key="M30" value="19.940940561448482" />
+      <entry key="H1" value="19.97069228196936" />
+      <entry key="H2" value="20.22264433640447" />
+      <entry key="H4" value="28.962644029105164" />
+      <entry key="D1" value="244.05128817428997" />
+      <entry key="W1" value="423.65535158936456" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -92,23 +99,23 @@
       <entry key="W1" value="0.0" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="1.0103852395325412" />
-      <entry key="MS500" value="1.700136326405649" />
-      <entry key="S2" value="4.045684807689063" />
-      <entry key="S5" value="6.47608456026779" />
-      <entry key="S10" value="7.939224372571102" />
-      <entry key="S30" value="9.230939571732456" />
-      <entry key="S60" value="9.604012477535075" />
-      <entry key="M2" value="9.79910433391354" />
-      <entry key="M5" value="10.059671307941253" />
-      <entry key="M10" value="12.010663271670152" />
-      <entry key="M15" value="15.262878777480921" />
-      <entry key="M30" value="25.52708833420288" />
-      <entry key="H1" value="47.61349548962298" />
-      <entry key="H2" value="102.51325324409406" />
-      <entry key="H4" value="186.38578182974874" />
-      <entry key="D1" value="371.49494035050986" />
-      <entry key="W1" value="433.8931275974288" />
+      <entry key="MS100" value="1.0821567451559664" />
+      <entry key="MS500" value="2.4592210425072185" />
+      <entry key="S2" value="5.47775592457807" />
+      <entry key="S5" value="9.12043320783034" />
+      <entry key="S10" value="12.631140246109375" />
+      <entry key="S30" value="16.881233035456813" />
+      <entry key="S60" value="18.336342009087197" />
+      <entry key="M2" value="19.140134028654455" />
+      <entry key="M5" value="19.649054897494693" />
+      <entry key="M10" value="19.823337718686037" />
+      <entry key="M15" value="19.881959008000337" />
+      <entry key="M30" value="19.940845994671182" />
+      <entry key="H1" value="19.970644956185147" />
+      <entry key="H2" value="20.222620002136843" />
+      <entry key="H4" value="28.962620554495167" />
+      <entry key="D1" value="244.05124282107096" />
+      <entry key="W1" value="423.6553405277149" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -213,6 +220,7 @@
     <MESSAGE value="feat: added delete flag to import" />
     <MESSAGE value="chore: handled exiftool failures, simplified marker handling" />
     <MESSAGE value="feat: added import of videos" />
-    <option name="LAST_COMMIT_MESSAGE" value="feat: added import of videos" />
+    <MESSAGE value="feat: added verbose and upload buffer flags" />
+    <option name="LAST_COMMIT_MESSAGE" value="feat: added verbose and upload buffer flags" />
   </component>
 </project>

@@ -170,6 +170,7 @@ dependencies = [
  "chrono",
  "clap",
  "comfy-table",
+ "console",
  "futures-util",
  "humantime",
  "indicatif",

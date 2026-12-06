@@ -2,6 +2,7 @@ mod card;
 mod exiftool;
 mod importer;
 mod plan;
+mod progress;
 mod source;
 mod stack;
 mod summary;
