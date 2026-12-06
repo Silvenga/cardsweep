@@ -433,25 +433,25 @@ mod tests {
         for file in plan.groups.iter().flat_map(|g| &g.files) {
             let id = file.source.relative.to_str().unwrap().to_owned();
             let checksum = file.source.checksum().await?;
-            Mock::given(method("POST")).and(path("/assets/bulk-upload-check"))
+            Mock::given(method("POST")).and(path("/api/assets/bulk-upload-check"))
                 .and(body_json(json!({"assets":[{"id":checksum,"checksum":checksum}]})))
                 .respond_with(ResponseTemplate::new(200).set_body_json(json!({"results":[{"id":checksum,"action":"reject","reason":"duplicate","assetId":id}]})))
                 .mount(&server).await;
             let stacked = Arc::clone(&stacked);
-            Mock::given(method("GET")).and(path(format!("/assets/{id}"))).respond_with(move |_: &Request| {
+            Mock::given(method("GET")).and(path(format!("/api/assets/{id}"))).respond_with(move |_: &Request| {
                 let stack = (id != "next.jpg" && stacked.load(Ordering::SeqCst)).then(|| json!({"id":"pair"}));
                 ResponseTemplate::new(200).set_body_json(json!({"id":id,"checksum":checksum,"isTrashed":false,"isOffline":false,"fileCreatedAt":"2020-01-01T00:00:00Z","stack":stack}))
             }).mount(&server).await;
         }
         let stack = json!({"id":"pair","primaryAssetId":"first.jpg","assets":[{"id":"first.jpg"},{"id":"first.arw"}]});
         Mock::given(method("GET"))
-            .and(path("/stacks/pair"))
+            .and(path("/api/stacks/pair"))
             .respond_with(ResponseTemplate::new(200).set_body_json(&stack))
             .expect(2)
             .mount(&server)
             .await;
         Mock::given(method("POST"))
-            .and(path("/stacks"))
+            .and(path("/api/stacks"))
             .and(body_json(json!({"assetIds":["first.jpg","first.arw"]})))
             .respond_with(move |_: &Request| {
                 stacked.store(true, Ordering::SeqCst);
@@ -488,14 +488,14 @@ mod tests {
         assert_eq!(
             paths,
             [
-                "/assets/bulk-upload-check",
-                "/assets/first.jpg",
-                "/assets/bulk-upload-check",
-                "/assets/first.arw",
-                "/stacks",
-                "/stacks/pair",
-                "/assets/bulk-upload-check",
-                "/assets/next.jpg"
+                "/api/assets/bulk-upload-check",
+                "/api/assets/first.jpg",
+                "/api/assets/bulk-upload-check",
+                "/api/assets/first.arw",
+                "/api/stacks",
+                "/api/stacks/pair",
+                "/api/assets/bulk-upload-check",
+                "/api/assets/next.jpg"
             ]
         );
         assert!(first.is_complete() && rerun.is_complete());
@@ -523,7 +523,7 @@ mod tests {
             let name = file.source.relative.to_str().unwrap();
             let hash = file.source.checksum().await?;
             Mock::given(method("POST"))
-                .and(path("/assets/bulk-upload-check"))
+                .and(path("/api/assets/bulk-upload-check"))
                 .and(body_json(json!({"assets":[{"id":hash,"checksum":hash}]})))
                 .respond_with(
                     ResponseTemplate::new(200)
@@ -537,18 +537,18 @@ mod tests {
                 upload = upload.set_delay(Duration::from_millis(80));
             }
             Mock::given(method("POST"))
-                .and(path("/assets"))
+                .and(path("/api/assets"))
                 .and(body_string_contains(name))
                 .respond_with(upload)
                 .mount(&server)
                 .await;
-            Mock::given(method("GET")).and(path(format!("/assets/{name}"))).respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":name,"checksum":hash,"isTrashed":false,"isOffline":false,"fileCreatedAt":"2026-12-02T13:36:03Z"}))).mount(&server).await;
+            Mock::given(method("GET")).and(path(format!("/api/assets/{name}"))).respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":name,"checksum":hash,"isTrashed":false,"isOffline":false,"fileCreatedAt":"2026-12-02T13:36:03Z"}))).mount(&server).await;
         }
         let stack = json!({"id":"pair","primaryAssetId":"first.jpg","assets":[{"id":"first.jpg"},{"id":"first.arw"}]});
         let singleton = directory.path().join("next.jpg");
         let created = ResponseTemplate::new(201).set_body_json(&stack);
         Mock::given(method("POST"))
-            .and(path("/stacks"))
+            .and(path("/api/stacks"))
             .and(body_json(json!({"assetIds":["first.jpg","first.arw"]})))
             .respond_with(move |_: &Request| {
                 if singleton.exists() {
@@ -561,7 +561,7 @@ mod tests {
             .mount(&server)
             .await;
         Mock::given(method("GET"))
-            .and(path("/stacks/pair"))
+            .and(path("/api/stacks/pair"))
             .respond_with(ResponseTemplate::new(200).set_body_json(stack))
             .expect(1)
             .mount(&server)
@@ -586,11 +586,11 @@ mod tests {
         assert!(
             verified
                 .iter()
-                .position(|p| *p == "/assets/first.arw")
+                .position(|p| *p == "/api/assets/first.arw")
                 .unwrap()
                 < verified
                     .iter()
-                    .position(|p| *p == "/assets/first.jpg")
+                    .position(|p| *p == "/api/assets/first.jpg")
                     .unwrap()
         );
         assert!(summary.is_complete());
@@ -608,7 +608,7 @@ mod tests {
         let plan = plan(directory.path())?;
         let server = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/assets/bulk-upload-check"))
+            .and(path("/api/assets/bulk-upload-check"))
             .respond_with(|request: &Request| {
                 let body: Value = request.body_json().unwrap();
                 let assets = body["assets"].as_array().unwrap();
@@ -676,7 +676,7 @@ mod tests {
                 let stored = Arc::new(AtomicBool::new(false));
                 let uploaded = Arc::clone(&stored);
                 Mock::given(method("POST"))
-                    .and(path("/assets"))
+                    .and(path("/api/assets"))
                     .and(body_string_contains(id))
                     .respond_with(move |_: &Request| {
                         uploaded.store(true, Ordering::SeqCst);
@@ -688,13 +688,13 @@ mod tests {
                     .await;
                 let checksum = hash.clone();
                 let checks = contents.iter().filter(|&&s| s == id).count();
-                Mock::given(method("POST")).and(path("/assets/bulk-upload-check"))
+                Mock::given(method("POST")).and(path("/api/assets/bulk-upload-check"))
                     .and(body_json(json!({"assets":[{"id":hash,"checksum":hash}]})))
                     .respond_with(move |_: &Request| {
                         let result = if stored.load(Ordering::SeqCst) { json!({"id":checksum,"action":"reject","reason":"duplicate","assetId":id}) } else { json!({"id":checksum,"action":"accept"}) };
                         ResponseTemplate::new(200).set_body_json(json!({"results":[result]}))
                     }).expect((2*checks) as u64).mount(&server).await;
-                Mock::given(method("GET")).and(path(format!("/assets/{id}")))
+                Mock::given(method("GET")).and(path(format!("/api/assets/{id}")))
                     .respond_with(ResponseTemplate::new(200).set_body_json(json!({"id":id,"checksum":hash,"isOffline":false,"isTrashed":false,"fileCreatedAt":date})))
                     .expect(checks as u64).mount(&server).await;
             }
@@ -702,14 +702,14 @@ mod tests {
             if stacks == 1 {
                 let stack = json!({"id":"stack","primaryAssetId":"raw-A","assets":[{"id":"raw-A"},{"id":"raw-B"}]});
                 Mock::given(method("POST"))
-                    .and(path("/stacks"))
+                    .and(path("/api/stacks"))
                     .and(body_json(json!({"assetIds":["raw-A","raw-B"]})))
                     .respond_with(ResponseTemplate::new(201).set_body_json(&stack))
                     .expect(1)
                     .mount(&server)
                     .await;
                 Mock::given(method("GET"))
-                    .and(path("/stacks/stack"))
+                    .and(path("/api/stacks/stack"))
                     .respond_with(ResponseTemplate::new(200).set_body_json(stack))
                     .expect(1)
                     .mount(&server)
@@ -751,7 +751,7 @@ mod tests {
             assert!(
                 preview_requests
                     .iter()
-                    .all(|request| request.url.path() == "/assets/bulk-upload-check")
+                    .all(|request| request.url.path() == "/api/assets/bulk-upload-check")
             );
             assert_eq!(preview_requests.len(), contents.len());
             assert!(preview.is_complete() && live.is_complete());

@@ -14,6 +14,10 @@ pub struct Immich {
 
 impl Immich {
     pub fn new(base: Url, api_key: &str) -> Result<Self> {
+        ensure!(
+            matches!(base.scheme(), "http" | "https"),
+            "Immich URL must use http or https"
+        );
         let http = Client::builder()
             .tls_backend_native()
             .redirect(Policy::none())
@@ -30,10 +34,16 @@ impl Immich {
 
     pub fn build_request(&self, method: Method, segments: &[&str]) -> RequestBuilder {
         let mut url = self.base.clone();
-        url.path_segments_mut()
-            .expect("HTTP URL has path segments")
-            .pop_if_empty()
-            .extend(segments);
+        let base_path = self.base.path().trim_end_matches('/');
+        url.set_path(base_path);
+        {
+            let mut path = url.path_segments_mut().expect("HTTP URL has path segments");
+            path.pop_if_empty();
+            if !base_path.ends_with("/api") {
+                path.push("api");
+            }
+            path.extend(segments);
+        }
         self.http.request(method, url)
     }
 
@@ -59,6 +69,34 @@ fn api_key_headers(key: &str) -> Result<HeaderMap> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn when_building_a_request_then_the_api_path_should_be_added_only_if_missing() -> Result<()> {
+        for (input, expected) in [
+            ("http://immich.local:2283", "http://immich.local:2283/api"),
+            (
+                "https://example.com/photos/",
+                "https://example.com/photos/api",
+            ),
+            (
+                "https://example.com/photos/api",
+                "https://example.com/photos/api",
+            ),
+            (
+                "https://example.com/photos/api/",
+                "https://example.com/photos/api",
+            ),
+        ] {
+            let client = Immich::new(input.parse()?, "key")?;
+
+            let request = client
+                .build_request(Method::GET, &["assets", "sample"])
+                .build()?;
+
+            assert_eq!(request.url().as_str(), format!("{expected}/assets/sample"));
+        }
+        Ok(())
+    }
 
     #[test]
     fn when_given_an_api_key_then_headers_should_contain_the_key_as_a_sensitive_value() -> Result<()>

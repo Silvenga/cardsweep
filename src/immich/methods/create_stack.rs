@@ -1,4 +1,3 @@
-use super::get_stack::StackRef;
 use crate::immich::Immich;
 use anyhow::Result;
 use reqwest::Method;
@@ -11,11 +10,8 @@ struct CreateStackRequest<'a> {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct CreateStackResponse {
     pub id: String,
-    pub primary_asset_id: String,
-    pub assets: Vec<StackRef>,
 }
 
 impl Immich {
@@ -39,7 +35,7 @@ mod tests {
     {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/stacks"))
+            .and(path("/api/stacks"))
             .and(body_json(json!({"assetIds":["z","a"]})))
             .respond_with(ResponseTemplate::new(201).set_body_json(
                 json!({"id":"burst","primaryAssetId":"z","assets":[{"id":"z"},{"id":"a"}]}),
@@ -51,7 +47,7 @@ mod tests {
 
         let stack = client.create_stack(&["z", "a"]).await?;
 
-        assert_eq!(stack.primary_asset_id, "z");
+        assert_eq!(stack.id, "burst");
         Ok(())
     }
 }

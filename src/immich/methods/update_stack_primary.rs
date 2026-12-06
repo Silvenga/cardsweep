@@ -36,7 +36,7 @@ mod tests {
     -> Result<()> {
         let server = MockServer::start().await;
         Mock::given(method("PUT"))
-            .and(path("/stacks/burst"))
+            .and(path("/api/stacks/burst"))
             .and(body_json(json!({"primaryAssetId":"raw"})))
             .respond_with(ResponseTemplate::new(200).set_body_json(
                 json!({"id":"burst","primaryAssetId":"raw","assets":[{"id":"raw"},{"id":"jpeg"}]}),

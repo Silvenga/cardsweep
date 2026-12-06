@@ -33,11 +33,7 @@ pub struct UploadAssetResponse {
 }
 
 impl Immich {
-    pub async fn upload_asset(&self, request: &UploadAssetRequest) -> Result<UploadAssetResponse> {
-        self.send_upload(request, None).await
-    }
-
-    pub(crate) async fn send_upload(
+    pub async fn upload_asset(
         &self,
         request: &UploadAssetRequest,
         body_done: Option<oneshot::Sender<Instant>>,
@@ -153,7 +149,7 @@ mod tests {
         let server = MockServer::start().await;
         let response_delay = Duration::from_millis(25);
         Mock::given(method("POST"))
-            .and(path("/assets"))
+            .and(path("/api/assets"))
             .respond_with(
                 ResponseTemplate::new(200)
                     .set_delay(response_delay)
@@ -177,7 +173,7 @@ mod tests {
         let (sender, mut receiver) = oneshot::channel();
 
         let start = Instant::now();
-        let upload = client.send_upload(&request, Some(sender)).await?;
+        let upload = client.upload_asset(&request, Some(sender)).await?;
         let end = Instant::now();
 
         let handoff = receiver.try_recv()?;
@@ -203,7 +199,7 @@ mod tests {
     -> Result<()> {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
-            .and(path("/assets"))
+            .and(path("/api/assets"))
             .respond_with(
                 ResponseTemplate::new(201).set_body_json(json!({"id":"raw","status":"created"})),
             )
@@ -221,7 +217,7 @@ mod tests {
             override_date: true,
         };
 
-        let upload = client.upload_asset(&request).await?;
+        let upload = client.upload_asset(&request, None).await?;
 
         let parts = upload_parts(&server).await?;
         assert_eq!(parts.len(), 4);

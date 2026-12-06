@@ -154,7 +154,7 @@ impl<'a> AssetTransfer<'a> {
                     let start = Instant::now();
                     let result = async {
                         let request = file.try_into()?;
-                        api.send_upload(&request, sender).await
+                        api.upload_asset(&request, sender).await
                     }
                     .await;
                     let end = Instant::now();

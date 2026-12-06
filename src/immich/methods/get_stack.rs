@@ -33,7 +33,7 @@ mod tests {
     async fn when_reading_a_stack_then_get_stack_should_preserve_the_server_order() -> Result<()> {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
-            .and(path("/stacks/burst"))
+            .and(path("/api/stacks/burst"))
             .and(body_bytes(b""))
             .respond_with(ResponseTemplate::new(200).set_body_json(
                 json!({"id":"burst","primaryAssetId":"z","assets":[{"id":"z"},{"id":"a"}]}),

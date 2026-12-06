@@ -7,7 +7,8 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::time::ChronoUtc;
 
 mod cli;
-pub mod immich;
+mod credentials;
+mod immich;
 mod import;
 mod media;
 mod verbs;

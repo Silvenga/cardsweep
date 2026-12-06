@@ -28,17 +28,18 @@ reqwest = { version = "0.13.5", default-features = false, features = ["native-tl
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha1 = "0.11.0"
+tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "fs", "io-util", "process", "signal", "sync"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["chrono", "env-filter"] }
 udisks2 = "0.4.0"
+url = { version = "2.5.9", features = ["serde"] }
 walkdir = "2.5.1"
 
 [dev-dependencies]
 multer = "3.1.0"
 roxmltree = "0.21.2"
-tempfile = "3.27.0"
 wiremock = "0.6.5"
 
 [lints.clippy]

@@ -188,6 +188,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "udisks2",
+ "url",
  "walkdir",
  "wiremock",
 ]
@@ -1960,6 +1961,7 @@ dependencies = [
  "idna",
  "percent-encoding",
  "serde",
+ "serde_derive",
 ]
 
 [[package]]

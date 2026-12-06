@@ -1,13 +1,14 @@
+use crate::credentials::Credentials;
 use crate::immich::Immich;
 use crate::import::{ExifTool, ImportCard, Importer};
 use anyhow::{Context, Result, ensure};
 use bytesize::ByteSize;
 use clap::Args;
-use reqwest::Url;
 use std::io::{self, Write};
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use url::Url;
 
 /// Options for import.
 #[derive(Args)]
@@ -28,7 +29,7 @@ pub struct Options {
     /// Filter cards by path.
     #[arg(long)]
     path: Option<PathBuf>,
-    /// Immich API base URL, ending with /api.
+    /// Immich instance URL.
     #[arg(long, env = "IMMICH_INSTANCE_URL")]
     url: Option<Url>,
     /// Immich API key.
@@ -54,12 +55,10 @@ pub async fn run(options: Options) -> Result<ExitCode> {
         writeln!(io::stdout(), "No marked cards found")?;
         return Ok(ExitCode::SUCCESS);
     }
-    let key = options.api_key.context("set --api-key or IMMICH_API_KEY")?;
-    ensure!(!key.is_empty(), "Immich API key is empty");
-    let mut api = Immich::new(
-        options.url.context("set --url or IMMICH_INSTANCE_URL")?,
-        &key,
-    )?;
+    let (url, key) = resolve_connection(options.url, options.api_key, || {
+        Credentials::load(&Credentials::path()?)
+    })?;
+    let mut api = Immich::new(url, &key)?;
     api.upload_request_buffer = options.upload_request_buffer;
     tracing::debug!(
         concurrency = options.concurrency.get(),
@@ -82,4 +81,59 @@ pub async fn run(options: Options) -> Result<ExitCode> {
     } else {
         ExitCode::FAILURE
     })
+}
+
+fn resolve_connection(
+    url: Option<Url>,
+    api_key: Option<String>,
+    load: impl FnOnce() -> Result<Option<Credentials>>,
+) -> Result<(Url, String)> {
+    let saved = if url.is_none() || api_key.is_none() {
+        load()?
+    } else {
+        None
+    };
+    let url = url
+        .or_else(|| saved.as_ref().map(|login| login.url.clone()))
+        .context("Run `cardsweep login`, pass --url, or set IMMICH_INSTANCE_URL")?;
+    let key = api_key
+        .or_else(|| saved.map(|login| login.api_key))
+        .context("Run `cardsweep login`, pass --api-key, or set IMMICH_API_KEY")?;
+    ensure!(!key.is_empty(), "Immich API key is empty");
+    Ok((url, key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn when_overriding_one_credential_then_import_should_use_the_other_saved_value() -> Result<()> {
+        let saved = || {
+            Ok(Some(Credentials {
+                url: "http://saved/api".parse()?,
+                api_key: "saved-key".into(),
+            }))
+        };
+        let new_url = Url::parse("http://override")?;
+
+        let with_url = resolve_connection(Some(new_url.clone()), None, saved)?;
+        let with_key = resolve_connection(None, Some("new-key".into()), saved)?;
+
+        assert_eq!(with_url, (new_url, "saved-key".into()));
+        assert_eq!(with_key, ("http://saved/api".parse()?, "new-key".into()));
+        Ok(())
+    }
+
+    #[test]
+    fn when_both_credentials_are_supplied_then_import_should_skip_the_saved_file() -> Result<()> {
+        let url = Url::parse("http://override")?;
+
+        let connection = resolve_connection(Some(url.clone()), Some("key".into()), || {
+            panic!("unexpected credentials lookup")
+        })?;
+
+        assert_eq!(connection, (url, "key".into()));
+        Ok(())
+    }
 }

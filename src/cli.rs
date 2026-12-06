@@ -1,4 +1,4 @@
-use crate::verbs::{import, ls, mark, unmark};
+use crate::verbs::{import, login, logout, ls, mark, unmark};
 use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser, Subcommand};
 use std::env;
@@ -18,6 +18,10 @@ pub struct Cli {
 enum Verb {
     /// Import all marked cards into Immich.
     Import(import::Options),
+    /// Save the Immich connection for future imports.
+    Login(login::Options),
+    /// Remove the saved Immich connection.
+    Logout,
     /// List connected cards.
     Ls(ls::Options),
     /// Mark a card for automatic import.
@@ -51,6 +55,8 @@ impl Cli {
     pub async fn run(self) -> Result<ExitCode> {
         match self.verb {
             Some(Verb::Import(options)) => return import::run(options).await,
+            Some(Verb::Login(options)) => login::run(options)?,
+            Some(Verb::Logout) => logout::run()?,
             Some(Verb::Ls(options)) => ls::run(options).await?,
             Some(Verb::Mark(options)) => {
                 return mark::run(&options)
