@@ -18,20 +18,23 @@ bytesize = "2.7.0"
 chrono = { version = "0.4.45", features = ["serde"] }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 comfy-table = "8.0.1"
+futures-util = "0.3.34"
+humantime = "2.4.0"
 indicatif = "0.18.6"
+mime_guess = "2.0.5"
 o2o = { version = "0.5.5", default-features = false, features = ["syn2"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "json", "multipart", "stream"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha1 = "0.11.0"
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "fs", "io-util", "process", "signal"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "fs", "io-util", "process", "signal", "sync"] }
+tokio-util = { version = "0.7.20", features = ["io"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["chrono", "env-filter"] }
 udisks2 = "0.4.0"
 walkdir = "2.5.1"
 
 [dev-dependencies]
-futures-util = "0.3.34"
 multer = "3.1.0"
 roxmltree = "0.21.2"
 tempfile = "3.27.0"

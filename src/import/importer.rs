@@ -3,15 +3,17 @@ use super::exiftool::{Capture, ExifTool};
 use super::plan::{Group, ImportPlan};
 use super::stack::StackReconciler;
 use super::summary::ImportSummary;
+use super::timing::human_duration;
 use super::transfer::{AssetTransfer, Transfer};
 use crate::immich::Immich;
 use anyhow::Result;
 use indicatif::{DecimalBytes, ProgressBar, ProgressStyle};
 use std::io::{self, Write};
 use std::pin::pin;
+use std::time::Instant;
 use tokio::fs::remove_file;
 use tokio::signal::ctrl_c;
-use tracing::{info, warn};
+use tracing::{Level, debug, enabled, info, warn};
 
 struct ImportProgress {
     bar: ProgressBar,
@@ -172,10 +174,15 @@ impl Importer {
                 api: &self.api,
                 dry_run: self.dry_run,
             };
-            match reconciler
+            let start = Instant::now();
+            let result = reconciler
                 .reconcile(group, &results, summary, &progress.bar)
-                .await
-            {
+                .await;
+            if enabled!(Level::DEBUG) {
+                let elapsed = start.elapsed();
+                progress.bar.suspend(|| debug!(cover = %group.files[0].source.path.display(), files = group.files.len(), total = %human_duration(elapsed), success = result.is_ok(), "Stack timing"));
+            }
+            match result {
                 Ok(false) => progress.stacks -= 1,
                 Ok(true) => (),
                 Err(error) => {

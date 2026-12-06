@@ -1,10 +1,15 @@
 use crate::immich::Immich;
 use anyhow::Result;
 use chrono::{DateTime, FixedOffset, SecondsFormat, Utc};
-use reqwest::Method;
+use futures_util::TryStreamExt;
 use reqwest::multipart::{Form, Part};
+use reqwest::{Body, Method};
 use serde::Deserialize;
 use std::path::PathBuf;
+use std::time::Instant;
+use tokio::fs::File;
+use tokio::sync::oneshot;
+use tokio_util::io::ReaderStream;
 
 pub struct UploadAssetRequest {
     pub source_path: PathBuf,
@@ -29,12 +34,45 @@ pub struct UploadAssetResponse {
 
 impl Immich {
     pub async fn upload_asset(&self, request: &UploadAssetRequest) -> Result<UploadAssetResponse> {
+        self.send_upload(request, None).await
+    }
+
+    pub(crate) async fn send_upload(
+        &self,
+        request: &UploadAssetRequest,
+        body_done: Option<oneshot::Sender<Instant>>,
+    ) -> Result<UploadAssetResponse> {
         let name = &request.filename;
         let date = request
             .file_created_at
             .to_rfc3339_opts(SecondsFormat::Millis, false);
-        let original = Part::file(&request.source_path)
-            .await?
+        let file = File::open(&request.source_path).await?;
+        let length = file.metadata().await?.len();
+        let stream = ReaderStream::with_capacity(
+            file,
+            self.upload_request_buffer.get().min(length as usize),
+        );
+        let body = match body_done {
+            None => Body::wrap_stream(stream),
+            Some(sender) => {
+                let mut sender = Some(sender);
+                let mut consumed = 0;
+                Body::wrap_stream(stream.inspect_ok(move |chunk| {
+                    consumed += chunk.len() as u64;
+                    if consumed == length
+                        && let Some(sender) = sender.take()
+                    {
+                        let _ = sender.send(Instant::now());
+                    }
+                }))
+            }
+        };
+        let original = Part::stream_with_length(body, length)
+            .mime_str(
+                mime_guess::from_path(&request.source_path)
+                    .first_or_octet_stream()
+                    .as_ref(),
+            )?
             .file_name(name.to_owned());
         let mut form = Form::new()
             .part("assetData", original)
@@ -69,7 +107,9 @@ mod tests {
     use serde_json::json;
     use std::collections::BTreeMap;
     use std::io::{self, Write};
-    use tempfile::NamedTempFile;
+    use std::num::NonZeroUsize;
+    use std::time::Duration;
+    use tempfile::{Builder, NamedTempFile};
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -82,6 +122,12 @@ mod tests {
     async fn upload_parts(server: &MockServer) -> Result<BTreeMap<String, RecordedPart>> {
         let requests = server.received_requests().await.unwrap();
         let [request] = requests.try_into().expect("expected exactly one upload");
+        assert_eq!(
+            request.headers["content-length"]
+                .to_str()?
+                .parse::<usize>()?,
+            request.body.len()
+        );
         let boundary = parse_boundary(request.headers["content-type"].to_str()?)?;
         let mut multipart =
             Multipart::new(stream::iter([Ok::<_, io::Error>(request.body)]), boundary);
@@ -105,16 +151,20 @@ mod tests {
     async fn when_no_override_is_planned_then_upload_asset_should_send_only_the_original_and_dates()
     -> Result<()> {
         let server = MockServer::start().await;
+        let response_delay = Duration::from_millis(25);
         Mock::given(method("POST"))
             .and(path("/assets"))
             .respond_with(
-                ResponseTemplate::new(200).set_body_json(json!({"id":"jpeg","status":"duplicate"})),
+                ResponseTemplate::new(200)
+                    .set_delay(response_delay)
+                    .set_body_json(json!({"id":"jpeg","status":"duplicate"})),
             )
             .expect(1)
             .mount(&server)
             .await;
-        let client = Immich::new(server.uri().parse()?, "test-key")?;
-        let mut input = NamedTempFile::new()?;
+        let mut client = Immich::new(server.uri().parse()?, "test-key")?;
+        client.upload_request_buffer = NonZeroUsize::new(3).unwrap();
+        let mut input = Builder::new().suffix(".jpg").tempfile()?;
         input.write_all(b"\xff\xd8photo")?;
         let request = UploadAssetRequest {
             filename: "DSC00450.JPG".into(),
@@ -124,11 +174,19 @@ mod tests {
             override_date: false,
         };
 
-        let upload = client.upload_asset(&request).await?;
+        let (sender, mut receiver) = oneshot::channel();
 
+        let start = Instant::now();
+        let upload = client.send_upload(&request, Some(sender)).await?;
+        let end = Instant::now();
+
+        let handoff = receiver.try_recv()?;
+        assert!(handoff >= start);
+        assert!(end - handoff >= response_delay);
         let parts = upload_parts(&server).await?;
         assert_eq!(parts.len(), 3);
         assert_eq!(parts["assetData"].filename.as_deref(), Some("DSC00450.JPG"));
+        assert_eq!(parts["assetData"].media_type.as_deref(), Some("image/jpeg"));
         assert_eq!(parts["assetData"].bytes, b"\xff\xd8photo");
         assert_eq!(
             parts["fileCreatedAt"].bytes,

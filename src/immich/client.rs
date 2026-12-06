@@ -3,11 +3,13 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Method, RequestBuilder, Url};
 use serde::de::DeserializeOwned;
+use std::num::NonZeroUsize;
 use std::time::Duration;
 
 pub struct Immich {
     http: Client,
     base: Url,
+    pub upload_request_buffer: NonZeroUsize,
 }
 
 impl Immich {
@@ -19,7 +21,11 @@ impl Immich {
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(600))
             .build()?;
-        Ok(Self { http, base })
+        Ok(Self {
+            http,
+            base,
+            upload_request_buffer: NonZeroUsize::new(4096).unwrap(),
+        })
     }
 
     pub fn build_request(&self, method: Method, segments: &[&str]) -> RequestBuilder {

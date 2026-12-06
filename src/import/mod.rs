@@ -5,6 +5,7 @@ mod plan;
 mod source;
 mod stack;
 mod summary;
+mod timing;
 mod transfer;
 
 pub use card::ImportCard;

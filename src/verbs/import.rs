@@ -1,9 +1,11 @@
 use crate::immich::Immich;
 use crate::import::{ExifTool, ImportCard, Importer};
 use anyhow::{Context, Result, ensure};
+use bytesize::ByteSize;
 use clap::Args;
 use reqwest::Url;
 use std::io::{self, Write};
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -11,6 +13,9 @@ use std::process::ExitCode;
 #[derive(Args)]
 #[command()]
 pub struct Options {
+    /// File-read buffer for each upload request (e.g. 128KiB).
+    #[arg(long, value_parser = parse_upload_request_buffer, default_value = "4KiB", value_name = "SIZE")]
+    upload_request_buffer: NonZeroUsize,
     /// Preview the import.
     #[arg(long)]
     dry_run: bool,
@@ -28,6 +33,13 @@ pub struct Options {
     api_key: Option<String>,
 }
 
+fn parse_upload_request_buffer(value: &str) -> Result<NonZeroUsize, String> {
+    let bytes = value.parse::<ByteSize>()?.as_u64();
+    let bytes = usize::try_from(bytes)
+        .map_err(|_| "buffer size does not fit in memory on this platform")?;
+    NonZeroUsize::new(bytes).ok_or_else(|| "buffer must be at least one byte".into())
+}
+
 pub async fn run(options: Options) -> Result<ExitCode> {
     let exiftool = ExifTool::open().await?;
     let (cards, discovery_errors) = ImportCard::select(options.path.as_deref()).await?;
@@ -41,10 +53,15 @@ pub async fn run(options: Options) -> Result<ExitCode> {
     }
     let key = options.api_key.context("set --api-key or IMMICH_API_KEY")?;
     ensure!(!key.is_empty(), "Immich API key is empty");
-    let api = Immich::new(
+    let mut api = Immich::new(
         options.url.context("set --url or IMMICH_INSTANCE_URL")?,
         &key,
     )?;
+    api.upload_request_buffer = options.upload_request_buffer;
+    tracing::debug!(
+        upload_request_buffer_bytes = api.upload_request_buffer.get(),
+        "Import configuration"
+    );
     let importer = Importer::new(api, exiftool, options.dry_run, options.delete);
     let summary = importer.run(&cards, discovery_errors).await?;
     summary.write_to(io::stdout().lock())?;
